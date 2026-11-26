@@ -1,5 +1,5 @@
-// Voltéa – données du jeu, simulation, score et flowchart (partagé élève + animateur)
-(function () {
+// Voltéa – données du jeu, simulation, score et flowchart (partagé élève, tableau, animateur, serveur)
+(function (root) {
   const clamp = v => Math.max(0, Math.min(100, v));
   const fmt = n => (n < 0 ? '−' : '') + Math.abs(Math.round(n)).toLocaleString('fr-FR') + ' €';
   const sg = n => (n > 0 ? '+' : '') + fmt(n);
@@ -7,31 +7,44 @@
 
   const PERS = {
     narr: null,
-    ines: { n: 'Inès', r: 'Comptable' },
-    marc: { n: 'Marc', r: 'Commercial' },
-    karim: { n: 'Karim', r: 'Chef de production' },
-    roche: { n: 'Mme Roche', r: 'Conseillère bancaire' }
+    ines: { n: 'Inès', r: 'Comptable', c: '#1b8cff' },
+    marc: { n: 'Marc', r: 'Commercial', c: '#e89a00' },
+    karim: { n: 'Karim', r: 'Chef de production', c: '#5a6774' },
+    roche: { n: 'Mme Roche', r: 'Conseillère bancaire', c: '#0d1620' },
+    leo: { n: 'Léo', r: 'Alternant BUT GEII', c: '#00a0a0' }
   };
 
   const periode = s => [
-    { l: 'Ventes courantes', a: Math.round(7000 + (s.r - 50) * 80) },
-    { l: 'Charges fixes (loyer, salaires)', a: s.f.machine ? -6200 : -7000 }
+    { l: 'Ventes du mois', a: Math.round(3500 + (s.r - 50) * 40 + (s.f.senior ? 500 : 0) + (s.f.alternant ? 250 : 0) + (s.f.partenariat ? 600 : 0)) },
+    { l: 'Charges fixes (loyer, salaires)', a: s.f.machine ? -3100 : -3500 }
   ];
   const cout = s => (s.f.machine ? 12000 : 15000);
+  const coutNoel = s => (s.f.machine ? 8000 : 10000);
 
-  // p = points de "bon choix" (0 à 3), s = libellé court pour le flowchart
+  // p = étoiles de "bon choix" (0 à 3), s = libellé court pour le flowchart
   const CH = [
     {
       mois: 'Janvier', titre: 'Le budget prévisionnel', def: 'A',
       pitch: "Tu reprends Voltéa, une PME de 6 personnes qui fabrique des cartes électroniques. 40 000 € en banque. Comment prépares-tu l'année ?",
       lines: s => [
         ['narr', "Tu viens de reprendre Voltéa, une PME de 6 personnes qui fabrique des cartes électroniques pour la domotique."],
-        ['ines', "Bienvenue. On démarre avec 40 000 € en banque. Chaque trimestre, les ventes couvrent à peu près le loyer et les salaires."],
+        ['ines', "Bienvenue. On démarre avec 40 000 € en banque. Chaque mois, les ventes couvrent à peu près le loyer et les salaires."],
         ['ines', "Le reste, c'est à toi de décider. Comment on prépare l'année ?"]],
       opts: [
         { k: 'A', s: 'Grosse réserve', p: 2, b: 'Garder une grosse réserve', d: "Aucune dépense. Pas d'augmentation cette année.", fx: s => { s.m -= 5; }, n: "L'équipe espérait une augmentation." },
         { k: 'B', s: 'Machine CMS', p: 3, b: 'Acheter une machine de placement CMS', d: "−15 000 €. Les coûts de production baissent toute l'année.", fx: s => { s.t -= 15000; s.f.machine = 1; }, n: 'Cette décision aura des conséquences.' },
         { k: 'C', s: 'Augmenter salaires', p: 2, b: 'Augmenter les salaires de 3 %', d: "−6 000 €. L'équipe sera plus motivée.", fx: s => { s.t -= 6000; s.m += 15; s.f.augment = 1; }, n: "L'équipe s'en souviendra." }]
+    },
+    {
+      mois: 'Février', titre: 'Le recrutement', def: 'C', auto: s => periode(s),
+      pitch: "L'atelier déborde de travail. Faut-il recruter, et qui ?",
+      lines: s => [
+        ['karim', "On a trop de boulot pour six. Il nous faut quelqu'un de plus, et vite."],
+        ['ines', "Un alternant coûte peu grâce aux aides, mais il est à l'IUT une partie du temps. Un technicien expérimenté, c'est cher mais efficace tout de suite."]],
+      opts: [
+        { k: 'A', s: 'Alternant', p: 3, b: 'Recruter un alternant en BUT GEII', d: "−2 000 €. Les aides de l'État couvrent presque tout son salaire.", fx: s => { s.t -= 2000; s.m += 5; s.f.alternant = 1; }, n: 'Léo arrive lundi. Il a l\'air motivé.' },
+        { k: 'B', s: 'Technicien senior', p: 2, b: 'Embaucher un technicien expérimenté', d: '−8 000 €. Plus de ventes chaque mois.', fx: s => { s.t -= 8000; s.m += 10; s.f.senior = 1; }, n: 'Il connaît le métier par cœur.' },
+        { k: 'C', s: 'Personne', p: 1, b: 'Ne recruter personne', d: "Aucune dépense. L'équipe devra s'organiser.", fx: s => { s.m -= 5; }, n: 'Karim soupire.' }]
     },
     {
       mois: 'Mars', titre: 'Le gros client', def: 'C', auto: s => periode(s),
@@ -41,8 +54,8 @@
         ['marc', "Ils veulent 1 000 cartes à 45 € pièce. 45 000 € de chiffre d'affaires ! Mais ils paient à 90 jours."],
         ['ines', `Problème : il faut acheter les composants maintenant. ${s.f.machine ? 'Grâce à la machine, ça nous coûte 12 000 €.' : 'Ça fait 15 000 € à avancer.'}`]],
       opts: [
-        { k: 'A', s: 'Accepter à 90 jours', p: 1, b: 'Accepter, paiement à 90 jours', d: s => `−${fmt(cout(s))} maintenant, +45 000 € plus tard.`, fx: s => { s.t -= cout(s); s.r += 10; s.f.client = '90'; }, n: 'Le paiement arrivera… un jour.' },
-        { k: 'B', s: 'Négocier à 30 jours', p: 3, b: 'Négocier : 30 jours contre 10 % de remise', d: s => `−${fmt(cout(s))} maintenant, +40 500 € au prochain trimestre.`, fx: s => { s.t -= cout(s); s.r += 5; s.f.client = '30'; }, n: "Moins de marge, mais l'argent arrive vite." },
+        { k: 'A', s: 'Accepter à 90 jours', p: 1, b: 'Accepter, paiement à 90 jours', d: s => `−${fmt(cout(s))} maintenant, +45 000 € en septembre.`, fx: s => { s.t -= cout(s); s.r += 10; s.f.client = '90'; }, n: 'Le paiement arrivera… un jour.' },
+        { k: 'B', s: 'Négocier à 30 jours', p: 3, b: 'Négocier : 30 jours contre 10 % de remise', d: s => `−${fmt(cout(s))} maintenant, +40 500 € le mois prochain.`, fx: s => { s.t -= cout(s); s.r += 5; s.f.client = '30'; }, n: "Moins de marge, mais l'argent arrive vite." },
         { k: 'C', s: 'Refuser', p: 0, b: "Refuser, c'est trop risqué", d: 'Aucune dépense, mais DomoHome ira voir ailleurs.', fx: s => { s.r -= 10; s.f.client = 'non'; }, n: "DomoHome s'en souviendra." }]
     },
     {
@@ -62,11 +75,12 @@
       pitch: "L'atelier tourne à plein régime. L'équipe est épuisée et certains parlent de démissionner.",
       lines: s => [
         ['narr', s.f.client === 'non' ? "L'activité reste soutenue malgré tout." : "La commande DomoHome fait tourner l'atelier à plein régime."],
-        ['karim', s.f.augment ? "Les gars sont fatigués, mais l'augmentation de janvier les aide à tenir. Il faudrait quand même du renfort." : 'On est à bout. Deux personnes parlent de démissionner si rien ne change.']],
+        ['karim', s.f.augment ? "Les gars sont fatigués, mais l'augmentation de janvier les aide à tenir. Il faudrait quand même du renfort." : 'On est à bout. Deux personnes parlent de démissionner si rien ne change.'],
+        ...(s.f.alternant ? [['leo', "Je fais ce que je peux, mais je repars à l'IUT la semaine prochaine…"]] : [])],
       opts: [
         { k: 'A', s: 'Intérimaire', p: 3, b: 'Embaucher un intérimaire pour 3 mois', d: "−6 000 €. L'équipe souffle.", fx: s => { s.t -= 6000; s.m += 15; }, n: 'Karim est soulagé.' },
         { k: 'B', s: 'Heures sup', p: 1, b: 'Payer des heures supplémentaires', d: '−2 500 €. Ça tient, mais la fatigue monte.', fx: s => { s.t -= 2500; s.m -= 12; }, n: "La fatigue s'accumule." },
-        { k: 'C', s: 'Serrer les dents', p: 0, b: 'On serre les dents', d: 'Aucune dépense.', fx: s => { s.m -= s.f.augment ? 12 : 25; }, n: "Karim s'en souviendra." }]
+        { k: 'C', s: 'Serrer les dents', p: 0, b: 'On serre les dents', d: 'Aucune dépense.', fx: s => { s.m -= (s.f.augment ? 12 : 25) - (s.f.senior || s.f.alternant ? 5 : 0); }, n: "Karim s'en souviendra." }]
     },
     {
       mois: 'Juin', titre: 'Le mur de trésorerie', def: 'D',
@@ -83,11 +97,37 @@
         { k: 'D', s: 'Ne rien faire', p: 1, b: 'Ne rien faire', d: s => (s.t < 0 ? 'Le compte restera à découvert…' : 'On garde le cap.'), fx: () => {}, n: 'Advienne que pourra.' }]
     },
     {
+      mois: 'Juillet', titre: 'La cybersécurité', def: 'C', auto: s => periode(s),
+      pitch: "Des mails piégés circulent chez les PME de la région. Un expert propose un audit et des sauvegardes.",
+      lines: s => [
+        ['narr', "Un mail étrange arrive : « Votre facture impayée est en pièce jointe »…"],
+        s.f.alternant ? ['leo', "En cours à l'IUT, on a vu que la plupart des attaques commencent par un mail piégé. On devrait faire des sauvegardes hors ligne."] : ['karim', "J'ai entendu qu'une boîte du coin s'est fait pirater. Tout bloqué pendant deux semaines."],
+        ['ines', "Un expert propose un audit complet avec des sauvegardes automatiques : 3 000 €."]],
+      opts: [
+        { k: 'A', s: 'Audit + sauvegardes', p: 3, b: 'Payer l\'audit et les sauvegardes', d: '−3 000 €. Protection sérieuse.', fx: s => { s.t -= 3000; s.f.cyber = 1; }, n: 'Les données sont copiées chaque nuit.' },
+        { k: 'B', s: 'Antivirus', p: 1, b: 'Juste un antivirus', d: '−500 €. Mieux que rien ?', fx: s => { s.t -= 500; }, n: "L'antivirus est installé. Tout le monde est rassuré." },
+        { k: 'C', s: 'Rien', p: 0, b: 'Ne rien faire', d: "Aucune dépense. Ça n'arrive qu'aux autres.", fx: () => {}, n: 'Cette décision aura des conséquences.' }]
+    },
+    {
+      mois: 'Août', titre: "L'attaque", def: 'B',
+      auto: s => [...periode(s), s.f.cyber ? { l: 'Attaque bloquée par les sauvegardes', a: 0 } : { l: 'Production arrêtée par un rançongiciel', a: -2000 }],
+      pitch: "Lundi, 8 h. Un rançongiciel frappe Voltéa. Les entreprises protégées s'en sortent, les autres doivent choisir.",
+      lines: s => s.f.cyber ? [
+        ['narr', "Lundi, 8 h. Un rançongiciel chiffre tous les ordinateurs… mais les sauvegardes de juillet sont intactes."],
+        ['karim', "On restaure tout et on repart cet après-midi. Bien joué pour l'audit."]] : [
+        ['narr', "Lundi, 8 h. Tous les écrans affichent le même message : « Vos fichiers sont chiffrés. Payez 10 000 € en bitcoins. »"],
+        ['ines', "Plus de factures, plus de plans de production. On fait quoi ?"]],
+      opts: [
+        { k: 'A', s: 'Payer la rançon', p: 0, b: 'Payer la rançon', when: s => !s.f.cyber, d: '−10 000 €. Rien ne garantit qu\'ils rendent les fichiers.', fx: s => { s.t -= 10000; s.r -= 5; }, n: 'Les fichiers reviennent… à moitié.' },
+        { k: 'B', s: 'Tout réinstaller', p: 2, b: 'Tout réinstaller et porter plainte', when: s => !s.f.cyber, d: "−5 000 €. Une semaine d'arrêt.", fx: s => { s.t -= 5000; s.m -= 10; }, n: 'Une semaine de galère, mais c\'est propre.' },
+        { k: 'C', s: 'Restaurer', p: 3, b: 'Restaurer les sauvegardes', when: s => !!s.f.cyber, d: 'Aucune dépense. On repart dans l\'après-midi.', fx: s => { s.r += 5; }, n: "La prévention a coûté 3 000 €. L'attaque, 0 €." }]
+    },
+    {
       mois: 'Septembre', titre: 'Les conséquences', def: 'B',
       auto: s => [...periode(s),
         ...(s.f.client === '90' ? [{ l: 'DomoHome paie enfin', a: 45000 }] : []),
         ...(s.f.lowcost ? [{ l: 'Lot défectueux renvoyé par les clients', a: -12000, r: -20 }] : []),
-        ...(s.f.attente ? [{ l: 'Composants : hausse de 30 %', a: -12000 }] : []),
+        ...(s.f.attente ? [{ l: 'Composants : hausse de 30 %', a: -10000 }] : []),
         ...(s.f.stock ? [{ l: "Stock acheté en avril : aucune hausse subie", a: 0, r: 5 }] : [])],
       pitch: "Les décisions du printemps rattrapent tout le monde. Et le salon de l'électronique de Lyon approche : 4 000 € le stand.",
       lines: s => [
@@ -98,8 +138,35 @@
         { k: 'B', s: "Garder l'argent", p: 1, b: "Garder l'argent", d: 'Aucune dépense.', fx: s => { s.r -= 10; }, n: 'Les concurrents, eux, y seront.' }]
     },
     {
+      mois: 'Octobre', titre: 'La proposition', def: 'C', auto: s => periode(s),
+      pitch: "TechNord, le plus gros concurrent, veut entrer au capital : 25 000 € contre 30 % de Voltéa.",
+      lines: s => [
+        ['marc', "TechNord, notre plus gros concurrent, veut entrer au capital : 25 000 € contre 30 % de l'entreprise."],
+        ['ines', "Ce n'est pas un prêt : on ne rembourse rien. Mais on ne décidera plus jamais seuls."],
+        ['karim', s.m < 45 ? "Si ça peut sauver la boîte…" : "Franchement, on s'en sort bien sans eux."]],
+      opts: [
+        { k: 'A', s: 'Vendre 30 %', p: 2, b: 'Accepter : vendre 30 % de Voltéa', d: '+25 000 €. TechNord aura son mot à dire.', fx: s => { s.t += 25000; s.m -= 5; s.f.associe = 1; }, n: "Tu n'es plus seul aux commandes." },
+        { k: 'B', s: 'Partenariat', p: 3, b: 'Proposer un partenariat commercial', d: 'Aucune dépense. Plus de ventes chaque mois.', fx: s => { s.r += 5; s.f.partenariat = 1; }, n: 'TechNord vous confie ses petites commandes.' },
+        { k: 'C', s: 'Refuser', p: 1, b: 'Refuser poliment', d: 'Voltéa reste 100 % indépendante.', fx: s => { s.m += 5; }, n: "L'équipe est fière de rester indépendante." }]
+    },
+    {
+      mois: 'Novembre', titre: 'La commande de Noël', def: 'C', auto: s => periode(s),
+      pitch: "Un client veut 800 cartes livrées avant le 20 décembre : 36 000 € à la livraison. L'atelier peut-il suivre ?",
+      lines: s => [
+        ['marc', "Énorme ! Un client veut 800 cartes livrées avant le 20 décembre. 36 000 € payés à la livraison."],
+        ['ines', `Il faut avancer ${fmt(coutNoel(s))} de composants.`],
+        ['karim', s.m < 40 ? "L'équipe n'a plus d'énergie. Si on accepte, il faut du renfort, sinon ça casse." : "On peut le faire, mais ça va être sport."]],
+      opts: [
+        { k: 'A', s: 'Accepter en 3×8', p: 2, b: "Accepter et faire tourner l'atelier jour et nuit", d: s => `−${fmt(coutNoel(s))}, +36 000 € en décembre. L'équipe va souffrir.`, ok: s => s.t >= coutNoel(s), fx: s => { s.t -= coutNoel(s); s.m -= 15; s.f.noel = 1; }, n: "L'atelier ne dort plus." },
+        { k: 'B', s: 'Accepter + renfort', p: 3, b: 'Accepter avec 2 intérimaires', d: s => `−${fmt(coutNoel(s) + 5000)}, +36 000 € en décembre.`, ok: s => s.t >= coutNoel(s) + 5000, fx: s => { s.t -= coutNoel(s) + 5000; s.f.noel = 1; }, n: 'Le renfort arrive lundi.' },
+        { k: 'C', s: 'Refuser', p: 1, b: 'Refuser la commande', d: "Aucune dépense. Le client ira ailleurs.", fx: s => { s.r -= 5; }, n: 'Dommage pour le chiffre de fin d\'année.' }]
+    },
+    {
       mois: 'Décembre', titre: 'Le bilan', def: 'C',
-      auto: s => [...periode(s), ...(s.f.salon ? [{ l: 'Commandes des clients du salon', a: 9000 }] : []), ...(s.f.pret ? [{ l: 'Intérêts du prêt (6 %)', a: -1200 }] : [])],
+      auto: s => [...periode(s),
+        ...(s.f.noel ? [{ l: 'Commande de Noël livrée', a: 36000 }] : []),
+        ...(s.f.salon ? [{ l: 'Commandes des clients du salon', a: 9000 }] : []),
+        ...(s.f.pret ? [{ l: 'Intérêts du prêt (6 %)', a: -1200 }] : [])],
       pitch: "L'année se termine. Que faire de ce qu'il reste en banque ?",
       lines: s => [
         ['ines', `L'année se termine. Il nous reste ${fmt(s.t)}${s.f.pret ? ', dont 20 000 € empruntés à la banque' : ''}.`],
@@ -132,10 +199,11 @@
       ev.forEach(e => { s.t += e.a || 0; s.m = clamp(s.m + (e.m || 0)); s.r = clamp(s.r + (e.r || 0)); });
       if (i === upto) { rel = a; evNow = ev; }
       if (i < upto || withPick) {
-        const opts = options(c, s).filter(o => !o.dis);
-        let o = opts.find(x => x.k === picks[i]);
+        const opts = options(c, s);
+        const ok = opts.filter(o => !o.dis);
+        let o = ok.find(x => x.k === picks[i]);
         const answered = !!o;
-        if (!o) o = opts.find(x => x.k === c.def) || opts[opts.length - 1];
+        if (!o) o = ok.find(x => x.k === c.def) || ok[ok.length - 1] || opts[opts.length - 1];
         o.fx(s);
         s.m = clamp(s.m); s.r = clamp(s.r);
         if (answered) s.pts += o.p;
@@ -155,16 +223,17 @@
   ];
   function ending(s) {
     const dette = s.f.pret ? 20000 : 0, net = s.t - dette;
+    const assoc = s.f.associe ? ' TechNord possède désormais 30 % de ton entreprise.' : '';
     if (s.t < 0) return { k: 'liq', t: 'Liquidation judiciaire', sub: `Le compte est à ${fmt(s.t)}. Voltéa avait des clients et des commandes, mais plus assez de trésorerie pour payer ses factures. Une entreprise rentable peut faire faillite.` };
-    if (s.m < 35) return { k: 'equipe', t: 'Une entreprise sans équipe', sub: `Il reste ${fmt(s.t)}, mais le moral est à ${s.m}/100. Deux salariés démissionnent en janvier : l'argent économisé sur l'équipe va coûter cher.` };
-    if (net >= 25000 && s.m >= 60 && s.r >= 60) return { k: 'prospere', t: 'Voltéa prospère', sub: `Trésorerie nette de ${fmt(net)}, une équipe motivée et une bonne réputation. Tu as su investir au bon moment sans te mettre en danger.` };
-    if (net < 5000) return { k: 'justesse', t: 'Survie de justesse', sub: `Voltéa passe l'année, mais avec ${fmt(net)} de trésorerie nette${dette ? ' une fois le prêt déduit' : ''}. La prochaine crise pourrait être la dernière.` };
-    return { k: 'tient', t: 'Voltéa tient bon', sub: `Trésorerie nette de ${fmt(net)}${dette ? ' (prêt déduit)' : ''}. L'entreprise est solide, même si certains choix auraient pu rapporter plus.` };
+    if (s.m < 35) return { k: 'equipe', t: 'Une entreprise sans équipe', sub: `Il reste ${fmt(s.t)}, mais le moral est à ${s.m}/100. Deux salariés démissionnent en janvier : l'argent économisé sur l'équipe va coûter cher.${assoc}` };
+    if (net >= 50000 && s.m >= 60 && s.r >= 60) return { k: 'prospere', t: 'Voltéa prospère', sub: `Trésorerie nette de ${fmt(net)}, une équipe motivée et une bonne réputation. Tu as su investir au bon moment sans te mettre en danger.${assoc}` };
+    if (net < 10000) return { k: 'justesse', t: 'Survie de justesse', sub: `Voltéa passe l'année, mais avec ${fmt(net)} de trésorerie nette${dette ? ' une fois le prêt déduit' : ''}. La prochaine crise pourrait être la dernière.${assoc}` };
+    return { k: 'tient', t: 'Voltéa tient bon', sub: `Trésorerie nette de ${fmt(net)}${dette ? ' (prêt déduit)' : ''}. L'entreprise est solide, même si certains choix auraient pu rapporter plus.${assoc}` };
   }
   function score(s) {
     const net = s.t - (s.f.pret ? 20000 : 0);
     const choix = s.pts * 10;
-    const treso = Math.max(-40, Math.min(60, Math.round(net / 1000)));
+    const treso = Math.max(-40, Math.min(80, Math.round(net / 1000)));
     const humain = Math.round(s.m / 2) + Math.round(s.r / 2);
     const penal = s.redr ? 30 : 0;
     return { total: Math.max(0, choix + treso + humain - penal), choix, treso, humain, penal, net };
@@ -189,64 +258,77 @@
     { n: 'Cube', d: 'M12 2 21 7v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10' },
     { n: 'Rouage', d: 'M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M4.9 19.1 7 17 M17 7l2.1-2.1' }
   ];
-  const COLORS = ['#e8251a', '#1f7ae0', '#f2a900', '#7b4fd6', '#10161c', '#ff5c9d', '#00a0a0', '#8a5a2b'];
-  function logo(l, size) {
+  const COLORS = ['#e5322d', '#1b8cff', '#f2a900', '#7b4fd6', '#0d1620', '#ff5c9d', '#00a0a0', '#8a5a2b'];
+  function logoInner(l) {
     l = l || {}; const ic = LOGOS[l.i] || LOGOS[0], col = COLORS[l.c] || COLORS[0];
     const paint = ic.f ? 'fill="#fff" stroke="none"' : 'fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
-    return `<svg class="logo" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="9" fill="${col}"/><g transform="translate(8 8)"><path d="${ic.d}" ${paint}/></g></svg>`;
+    return `<rect width="40" height="40" rx="9" fill="${col}"/><g transform="translate(8 8)"><path d="${ic.d}" ${paint}/></g>`;
+  }
+  function logo(l, size) {
+    return `<svg class="logo" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true">${logoInner(l)}</svg>`;
   }
 
   // ---------- flowchart façon Detroit ----------
-  // o = { players:[{picks}], events, me: picks ou null }
+  // o = { players:[{id,name,logo,picks}], events, focus: id du joueur à mettre en avant (ou null) }
   function flow(o) {
-    const fin = (o.players || []).map(p => finalOf(p.picks, o.events));
-    const meF = o.me ? finalOf(o.me, o.events) : null;
+    const players = o.players || [];
+    const fin = players.map(p => ({ p, f: finalOf(p.picks, o.events) }));
     const N = CH.length;
-    const cnt = CH.map(() => ({})), ans = CH.map(() => 0), tr = CH.map(() => ({}));
-    const endCnt = {};
-    fin.forEach(f => {
+    const mem = CH.map(() => ({})), ans = CH.map(() => 0), tr = CH.map(() => ({}));
+    const endMem = {};
+    fin.forEach(({ p, f }) => {
       f.s.log.forEach((l, i) => {
-        if (l.answered) { cnt[i][l.k] = (cnt[i][l.k] || 0) + 1; ans[i]++; }
+        (mem[i][l.k] = mem[i][l.k] || []).push({ p, answered: l.answered });
+        if (l.answered) ans[i]++;
         const nk = i < N - 1 ? f.s.log[i + 1].k : f.end.k;
         tr[i][l.k + '>' + nk] = (tr[i][l.k + '>' + nk] || 0) + 1;
       });
-      endCnt[f.end.k] = (endCnt[f.end.k] || 0) + 1;
+      (endMem[f.end.k] = endMem[f.end.k] || []).push({ p, answered: true });
     });
     const total = fin.length;
-    const colW = 224, nodeW = 184, nodeH = 52, gap = 14, top = 70, rows = 5, left = 20;
+    const colW = 262, nodeW = 222, nodeH = 82, gap = 14, top = 76, rows = 5, left = 24;
     const area = rows * (nodeH + gap) - gap;
-    const W = left * 2 + (N + 1) * colW - (colW - nodeW), H = top + area + 30;
+    const W = left * 2 + (N + 1) * colW - (colW - nodeW), H = top + area + 28;
     const ny = (n, j) => top + (area - (n * (nodeH + gap) - gap)) / 2 + j * (nodeH + gap);
-    const cols = CH.map((c, i) => c.opts.map((op, j) => ({ k: op.k, label: op.s, x: left + i * colW, y: ny(c.opts.length, j), c: cnt[i][op.k] || 0, base: ans[i] })));
-    cols.push(ENDS.map((e, j) => ({ k: e.k, label: e.s, x: left + N * colW, y: ny(ENDS.length, j), c: endCnt[e.k] || 0, base: total })));
-    const mine = meF ? [...meF.s.log.map(l => l.k), meF.end.k] : null;
+    const cols = CH.map((c, i) => c.opts.map((op, j) => ({ k: op.k, label: op.s, x: left + i * colW, y: ny(c.opts.length, j), m: mem[i][op.k] || [], base: ans[i] })));
+    cols.push(ENDS.map((e, j) => ({ k: e.k, label: e.s, x: left + N * colW, y: ny(ENDS.length, j), m: endMem[e.k] || [], base: total, end: true })));
+    const fp = o.focus ? fin.find(x => x.p.id === o.focus) : null;
+    const mine = fp ? [...fp.f.s.log.map(l => l.k), fp.f.end.k] : null;
     let edges = '', meEdges = '';
     for (let i = 0; i < N; i++) {
       cols[i].forEach(a => cols[i + 1].forEach(b => {
         const x1 = a.x + nodeW, y1 = a.y + nodeH / 2, x2 = b.x, y2 = b.y + nodeH / 2, mx = (x1 + x2) / 2;
         const d = `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`;
-        if (mine && mine[i] === a.k && mine[i + 1] === b.k) { meEdges += `<path d="${d}" class="fe me"/>`; return; }
+        if (mine && mine[i] === a.k && mine[i + 1] === b.k) { meEdges += `<path d="${d}" class="fe glow"/><path d="${d}" class="fe me"/>`; return; }
         const n = tr[i][a.k + '>' + b.k] || 0;
-        if (n && total) { const fr = n / total; edges += `<path d="${d}" class="fe on" style="stroke-width:${(1 + fr * 6).toFixed(1)};opacity:${(.35 + fr * .55).toFixed(2)}"/>`; }
-        
+        if (n && total) { const fr = n / total; edges += `<path d="${d}" class="fe on" style="stroke-width:${(1.2 + fr * 7).toFixed(1)};opacity:${(.3 + fr * .6).toFixed(2)}"/>`; }
       }));
     }
     let nodes = '';
     cols.forEach((col, i) => col.forEach(nd => {
       const isMe = mine && mine[i] === nd.k;
-      const pc = nd.base ? Math.round(nd.c / nd.base * 100) : 0;
-      const dim = mine && !isMe;
-      nodes += `<g class="fn${isMe ? ' me' : ''}${dim ? ' dim' : ''}" transform="translate(${nd.x} ${nd.y})">
-        <rect width="${nodeW}" height="${nodeH}" rx="2"/>
-        <rect class="dm" x="12" y="${nodeH / 2 - 7}" width="14" height="14" transform="rotate(45 19 ${nodeH / 2})"/>
-        <text class="fl" x="36" y="22">${esc(nd.label)}</text>
-        <text class="fp" x="36" y="40">${pc} % · ${nd.c} joueur${nd.c > 1 ? 's' : ''}</text></g>`;
+      const cnt = nd.end ? nd.m.length : nd.m.filter(x => x.answered).length;
+      const pc = nd.base ? Math.round(cnt / nd.base * 100) : 0;
+      const empty = nd.m.length === 0;
+      const show = nd.m.slice(0, 7);
+      const av = show.map((x, j) => `<svg x="${36 + j * 23}" y="52" width="20" height="20" viewBox="0 0 40 40" class="${x.answered ? '' : 'dflt'}${fp && x.p.id === fp.p.id ? ' you' : ''}">${logoInner(x.p.logo)}</svg>`).join('')
+        + (nd.m.length > 7 ? `<text class="fm" x="${36 + 7 * 23 + 2}" y="67">+${nd.m.length - 7}</text>` : '');
+      const names = nd.m.map(x => x.p.name).join(', ');
+      nodes += `<g class="fn${isMe ? ' me' : ''}${empty ? ' empty' : ''}${mine && !isMe ? ' dim' : ''}" transform="translate(${nd.x} ${nd.y})">
+        <title>${esc(nd.label)} : ${esc(names || 'personne')}</title>
+        <rect class="bx" width="${nodeW}" height="${nodeH}" rx="3"/>
+        <rect class="dm" x="12" y="15" width="13" height="13" transform="rotate(45 18.5 21.5)"/>
+        <text class="fl" x="36" y="26">${esc(nd.label)}</text>
+        <text class="fp" x="${nodeW - 12}" y="44" text-anchor="end">${pc} %</text>
+        <text class="fc" x="36" y="43">${cnt} ${nd.end ? 'entreprise' : 'vote'}${cnt > 1 ? 's' : ''}</text>${av}</g>`;
     }));
     let heads = '';
-    CH.forEach((c, i) => { heads += `<text class="fh" x="${left + i * colW}" y="26">${esc(c.mois)}</text><text class="fs" x="${left + i * colW}" y="46">${esc(c.titre)}</text>`; });
-    heads += `<text class="fh" x="${left + N * colW}" y="26">Fin</text><text class="fs" x="${left + N * colW}" y="46">Comment l'année se termine</text>`;
+    CH.forEach((c, i) => { heads += `<text class="fh" x="${left + i * colW}" y="30"><tspan class="fnum">${String(i + 1).padStart(2, '0')}</tspan> ${esc(c.mois)}</text><text class="fs" x="${left + i * colW}" y="50">${esc(c.titre)}</text>`; });
+    heads += `<text class="fh" x="${left + N * colW}" y="30">Fin</text><text class="fs" x="${left + N * colW}" y="50">Comment l'année se termine</text>`;
     return `<svg class="flow" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Flowchart des choix">${heads}${edges}${meEdges}${nodes}</svg>`;
   }
 
-  window.V = { CH, PERS, ENDS, LOGOS, COLORS, options, sim, ending, score, finalOf, ranking, logo, flow, fmt, sg, esc, clamp };
-})();
+  const api = { CH, PERS, ENDS, LOGOS, COLORS, options, sim, ending, score, finalOf, ranking, logo, logoInner, flow, fmt, sg, esc, clamp };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.V = api;
+})(typeof window !== 'undefined' ? window : null);

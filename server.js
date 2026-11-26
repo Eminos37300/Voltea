@@ -14,7 +14,7 @@ const { Server } = require('socket.io');
 
 const PORT = process.env.PORT || 3000;
 const HOST_CODE = process.env.HOST_CODE || 'voltea';
-const NCH = 7; // nombre de chapitres (doit correspondre à public/game.js)
+const NCH = require('./public/game.js').CH.length; // nombre de chapitres
 
 const app = express();
 const server = http.createServer(app);
@@ -51,7 +51,7 @@ app.get('/qr.svg', async (req, res) => {
 // ---------- état de la partie ----------
 const rid = () => Math.random().toString(36).slice(2, 10);
 const newPin = () => String(Math.floor(100000 + Math.random() * 900000));
-const fresh = () => ({ gid: rid(), pin: newPin(), view: { tab: 'rank', focus: '' }, phase: 'lobby', ch: -1, events: [], players: {} });
+const fresh = () => ({ gid: rid(), pin: newPin(), view: { tab: 'rank', focus: '' }, timer: 60, deadline: 0, phase: 'lobby', ch: -1, events: [], players: {} });
 let S = fresh();
 
 const int = (v, min, max) => Math.max(min, Math.min(max, Math.round(Number(v) || 0)));
@@ -61,7 +61,7 @@ const clean = (s, n = 24) => String(s == null ? '' : s)
 
 function pub() {
   return {
-    gid: S.gid, view: S.view, phase: S.phase, ch: S.ch, events: S.events,
+    gid: S.gid, view: S.view, timer: S.timer, deadline: S.deadline, now: Date.now(), phase: S.phase, ch: S.ch, events: S.events,
     players: Object.values(S.players).map(p => ({ id: p.id, name: p.name, logo: p.logo, picks: p.picks, online: p.sockets > 0 }))
   };
 }
@@ -69,6 +69,20 @@ let bcTimer = null;
 function broadcast() {
   clearTimeout(bcTimer);
   bcTimer = setTimeout(() => io.emit('state', pub()), 60);
+}
+
+let voteTimer = null;
+function armAt(t) {
+  clearTimeout(voteTimer);
+  const ch = S.ch, gid = S.gid;
+  voteTimer = setTimeout(() => {
+    if (S.gid === gid && S.phase === 'q' && S.ch === ch) { S.phase = 'reveal'; S.deadline = 0; broadcast(); }
+  }, Math.max(0, t - Date.now()));
+}
+function arm() {
+  clearTimeout(voteTimer);
+  S.deadline = S.timer ? Date.now() + S.timer * 1000 : 0;
+  if (S.deadline) armAt(S.deadline);
 }
 
 io.on('connection', sock => {
@@ -116,13 +130,15 @@ io.on('connection', sock => {
   });
 
   const H = (ev, fn) => sock.on(ev, (d) => { if (sock.data.host) { fn(d || {}); broadcast(); } });
-  H('h:start', () => { S.phase = 'q'; S.ch = 0; });
-  H('h:reveal', () => { if (S.phase === 'q') S.phase = 'reveal'; });
+  H('h:start', () => { S.phase = 'q'; S.ch = 0; arm(); });
+  H('h:reveal', () => { if (S.phase === 'q') { S.phase = 'reveal'; S.deadline = 0; } });
   H('h:next', () => {
-    if (S.phase === 'q') { S.phase = 'reveal'; return; }
-    if (S.ch >= NCH - 1) S.phase = 'end'; else { S.ch++; S.phase = 'q'; }
+    if (S.phase === 'q') { S.phase = 'reveal'; S.deadline = 0; return; }
+    if (S.ch >= NCH - 1) { S.phase = 'end'; S.deadline = 0; } else { S.ch++; S.phase = 'q'; arm(); }
   });
-  H('h:end', () => { S.phase = 'end'; if (S.ch < 0) S.ch = 0; });
+  H('h:end', () => { S.phase = 'end'; S.deadline = 0; if (S.ch < 0) S.ch = 0; });
+  H('h:timer', (d) => { S.timer = [0, 20, 30, 45, 60, 90, 120].includes(+d.s) ? +d.s : 60; });
+  H('h:more', () => { if (S.phase === 'q' && S.deadline) { S.deadline += 15000; armAt(S.deadline); } });
   H('h:event', (d) => {
     const text = clean(d.text, 120);
     if (!text) return;
@@ -131,8 +147,9 @@ io.on('connection', sock => {
     io.emit('flash', e);
   });
   H('h:reset', (d) => {
-    const old = S.players;
-    S = fresh();
+    const old = S.players, timer = S.timer;
+    clearTimeout(voteTimer);
+    S = fresh(); S.timer = timer;
     if (d.keepPlayers) for (const [k, p] of Object.entries(old)) { p.picks = {}; S.players[k] = p; }
     sendPin();
   });

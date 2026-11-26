@@ -1,6 +1,6 @@
 # Voltéa – jeu de gestion d'entreprise pour la classe
 
-Chaque élève scanne un QR code, crée son entreprise (nom, logo, couleur), puis dirige une PME d'électronique pendant un an, en 7 chapitres.
+Chaque élève scanne un QR code, crée son entreprise (nom, logo, couleur), puis dirige une PME d'électronique pendant un an, en 12 chapitres (environ 20 à 25 minutes avec un minuteur de 60 s).
 L'animateur gère le rythme depuis son panneau : il ouvre et clôt les votes, et envoie des « flash infos » drôles qui touchent toute la classe.
 À la fin, chaque élève obtient une fin, un score et son parcours sous forme de flowchart, comme dans Detroit: Become Human. Le panneau animateur affiche le classement et le parcours de toute la classe.
 
@@ -42,10 +42,14 @@ Attention : beaucoup de Wi-Fi d'établissement empêchent les appareils de commu
 
 ## Déroulement d'une partie
 
+Sur l'ordi du tableau, ouvre `/ecran`. Sur ton téléphone, ouvre `/animateur` : c'est ta télécommande, la classe ne la voit pas.
+Choisis un **minuteur de vote** (30 s à 2 min, ou Manuel). À la fin du temps, le vote se clôt tout seul. Le bouton « +15 s » rallonge le vote en cours.
+
+
 1. Projette la page animateur. Le QR code s'affiche et les entreprises apparaissent au fur et à mesure qu'elles rejoignent.
 2. **Lancer la partie** : le chapitre 1 s'affiche sur tous les téléphones. Le projecteur montre le nombre de réponses en direct.
 3. **Clore le vote** : chaque élève voit la conséquence de son choix, ses jauges mises à jour et le choix de la classe en pourcentages.
-4. **Chapitre suivant**, et ainsi de suite jusqu'au chapitre 7, puis **Voir les résultats**.
+4. **Chapitre suivant**, et ainsi de suite jusqu'au chapitre 12, puis **Voir les résultats**.
 5. Aux résultats, trois onglets : podium et classement, parcours de la classe (flowchart, avec le chemin d'un élève au choix), et questions de débrief.
 
 Tu peux envoyer un **flash info** à tout moment : un texte libre avec un effet sur l'argent, le moral ou la réputation, ou l'un des événements tout prêts. Il s'affiche sur tous les téléphones et compte dans les scores.
@@ -64,4 +68,4 @@ Un élève qui recharge sa page retrouve sa partie, sur le même téléphone et 
 
 Tout le scénario se trouve dans `public/game.js`, dans le tableau `CH` : textes, montants, étoiles (`p`) et conséquences (`fx`).
 Les flash infos tout prêts se trouvent en haut de `public/host.js`, dans `PRESETS`.
-Si tu ajoutes ou retires un chapitre, mets aussi à jour `NCH` dans `server.js`.
+Le nombre de chapitres est lu automatiquement dans `game.js`.
