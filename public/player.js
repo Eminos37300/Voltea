@@ -11,14 +11,17 @@
   let secret = store.get('voltea.secret');
   if (!secret) { secret = Array.from({ length: 24 }, () => Math.random().toString(36)[2]).join(''); store.set('voltea.secret', secret); }
   let profile = store.get('voltea.profile') || { name: '', logo: { i: 0, c: 1 } };
+  let urlPin = '';
+  try { urlPin = (new URLSearchParams(location.search).get('pin') || '').replace(/\D/g, '').slice(0, 6); } catch (e) { /* rien */ }
 
   const sock = io();
   let ST = null, ME = null, viewKey = '', editing = false, localPick = {};
 
   sock.on('connect', () => sock.emit('hello', { secret }));
-  sock.on('you', d => { ME = d.id; render(); });
+  sock.on('you', d => { const was = ME; ME = d.id; if (ME && !was) { editing = false; app.dataset.v = ''; viewKey = ''; } render(); });
   sock.on('state', s => { if (ST && ST.gid !== s.gid) localPick = {}; ST = s; render(); });
   sock.on('flash', showFlash);
+  sock.on('join:bad', () => { const e = $('perr'); if (e) e.textContent = 'Code incorrect. Regarde le code affiché au tableau.'; const i = $('pin'); if (i) { i.value = ''; i.focus(); } });
   sock.on('disconnect', () => toast('Connexion perdue… reconnexion'));
 
   function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove('on'), 2600); }
@@ -76,6 +79,9 @@
     app.innerHTML = `<div class="chap">Voltéa · gestion d'entreprise</div>
       <h1 class="title">Crée ton entreprise</h1>
       <form class="panel form" id="jf" autocomplete="off">
+        ${me ? '' : `<label for="pin">Code de la partie</label>
+        <input type="text" id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" required placeholder="6 chiffres" style="font:700 26px 'Inter Tight',Inter,sans-serif;letter-spacing:.2em;text-align:center">
+        <p class="small" id="perr" style="color:var(--red);margin:6px 0 0"></p>`}
         <label for="nm">Nom de ton entreprise</label>
         <input type="text" id="nm" maxlength="24" required placeholder="Ex. Circuit Royal">
         <label>Ton logo</label><div class="pick" id="ic"></div>
@@ -84,6 +90,7 @@
         <p style="margin:16px 0 0"><button class="primary" style="width:100%" type="submit">${me ? 'Enregistrer' : "C'est parti"}</button></p>
       </form>`;
     const nm = $('nm'); nm.value = (me && me.name) || profile.name || '';
+    if ($('pin')) $('pin').value = urlPin;
     const draw = () => {
       $('ic').innerHTML = LOGOS.map((l, i) => `<button type="button" data-i="${i}" class="${lg.i === i ? 'sel' : ''}" aria-label="${esc(l.n)}">${logo({ i, c: lg.c }, 40)}</button>`).join('');
       $('cl').innerHTML = COLORS.map((c, i) => `<button type="button" data-c="${i}" class="${lg.c === i ? 'sel' : ''}" style="background:${c}" aria-label="Couleur ${i + 1}"></button>`).join('');
@@ -98,10 +105,11 @@
       e.preventDefault();
       const name = nm.value.trim().slice(0, 24);
       if (!name) { nm.focus(); return; }
+      const pin = $('pin') ? $('pin').value.replace(/\D/g, '') : '';
+      if ($('pin') && pin.length !== 6) { $('perr').textContent = 'Le code fait 6 chiffres.'; $('pin').focus(); return; }
       profile = { name, logo: lg }; store.set('voltea.profile', profile);
-      sock.emit('join', profile);
-      editing = false; app.dataset.v = ''; viewKey = '';
-      setTimeout(render, 300);
+      sock.emit('join', Object.assign({ pin }, profile));
+      if (me) { editing = false; app.dataset.v = ''; viewKey = ''; setTimeout(render, 300); }
     });
   }
 

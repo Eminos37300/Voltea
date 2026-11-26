@@ -166,3 +166,4 @@ select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius
 @media(max-width:700px){.lobby{grid-template-columns:minmax(0,1fr)}.podium{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 [hidden]{display:none!important}
+.pin{font:800 clamp(48px,6vw,84px) "Inter Tight",Inter,system-ui,sans-serif;letter-spacing:.06em;line-height:1;margin:4px 0 8px}

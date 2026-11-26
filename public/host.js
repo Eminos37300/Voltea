@@ -3,7 +3,7 @@
   const { CH, ENDS, sim, finalOf, ranking, logo, flow, fmt, sg, esc } = window.V;
   const $ = id => document.getElementById(id);
   const sock = io();
-  let ST = null, QRURL = '', tab = 'rank', focus = '', armed = '', lastScreen = '';
+  let ST = null, QRURL = '', PIN = '', tab = 'rank', focus = '', armed = '', lastScreen = '';
 
   const PRESETS = [
     { text: 'La machine à café a explosé', a: -300, m: -5, r: 0 },
@@ -25,6 +25,7 @@
   });
   sock.on('host:no', () => { $('aerr').textContent = 'Code incorrect.'; });
   sock.on('state', s => { ST = s; render(); });
+  sock.on('pin', p => { PIN = String(p); lastScreen = ''; render(); });
   sock.on('flash', e => {
     const f = $('flash');
     const fx = [e.a ? sg(e.a) : '', e.m ? `Moral ${e.m > 0 ? '+' : ''}${e.m}` : '', e.r ? `Réputation ${e.r > 0 ? '+' : ''}${e.r}` : ''].filter(Boolean).join(' · ');
@@ -83,7 +84,7 @@
     $('plist').innerHTML = ST.players.map(p => `<div class="pl"><span class="dot ${p.online ? 'on' : ''}"></span>${logo(p.logo, 22)}<span class="n">${esc(p.name)}</span>
       <span class="ok">${ST.phase === 'q' && p.picks[chNow] ? '✓' : ''}</span><button type="button" data-kick="${esc(p.id)}">Retirer</button></div>`).join('') || '<p class="mute small">Personne pour l\'instant.</p>';
 
-    const key = [ST.gid, ST.phase, ST.ch, n, JSON.stringify(ST.players.map(p => [p.name, p.logo, p.picks])), ST.events.length, tab, focus, QRURL].join('|');
+    const key = [ST.gid, ST.phase, ST.ch, n, JSON.stringify(ST.players.map(p => [p.name, p.logo, p.picks])), ST.events.length, tab, focus, QRURL, PIN].join('|');
     if (key === lastScreen) return;
     lastScreen = key;
     const sc = $('screen');
@@ -93,10 +94,11 @@
   }
 
   function lobby() {
-    return `<div class="lobby"><div class="qr"><img src="/qr.svg?${encodeURIComponent(QRURL)}" alt="QR code pour rejoindre la partie"></div>
+    return `<div class="lobby"><div class="qr"><img src="/qr.svg?${PIN}" alt="QR code pour rejoindre la partie"></div>
       <div><div class="chap">Voltéa · gestion d'entreprise</div><h1>Scanne et crée ton entreprise</h1>
       <p class="pitch mute" style="font-size:20px;margin:12px 0 0">Choisis un nom et un logo. Tu diriges une PME d'électronique pendant un an : chaque choix compte.</p>
       <div class="url">${esc(QRURL.replace(/^https?:\/\//, ''))}</div>
+      <div class="mute" style="font-size:18px">Code de la partie</div><div class="pin">${esc(PIN.replace(/(\d{3})(\d{3})/, '$1 $2'))}</div>
       <div class="count">${ST.players.length} entreprise${ST.players.length > 1 ? 's' : ''} connectée${ST.players.length > 1 ? 's' : ''}</div></div></div>
       <div class="wall">${ST.players.map(p => `<span class="tag">${logo(p.logo, 30)}${esc(p.name)}</span>`).join('')}</div>`;
   }

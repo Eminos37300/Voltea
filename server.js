@@ -40,16 +40,18 @@ function publicUrl(req) {
   return `${proto}://${host}`;
 }
 app.get('/url', (req, res) => res.json({ url: publicUrl(req) }));
+const sendPin = () => { for (const s of io.sockets.sockets.values()) if (s.data.host) s.emit('pin', S.pin); };
 app.get('/qr.svg', async (req, res) => {
   try {
-    const svg = await QRCode.toString(publicUrl(req), { type: 'svg', margin: 1, color: { dark: '#10161c', light: '#ffffff' } });
+    const svg = await QRCode.toString(publicUrl(req) + '/?pin=' + S.pin, { type: 'svg', margin: 1, color: { dark: '#10161c', light: '#ffffff' } });
     res.type('image/svg+xml').send(svg);
   } catch (e) { res.status(500).end(); }
 });
 
 // ---------- état de la partie ----------
 const rid = () => Math.random().toString(36).slice(2, 10);
-const fresh = () => ({ gid: rid(), phase: 'lobby', ch: -1, events: [], players: {} });
+const newPin = () => String(Math.floor(100000 + Math.random() * 900000));
+const fresh = () => ({ gid: rid(), pin: newPin(), phase: 'lobby', ch: -1, events: [], players: {} });
 let S = fresh();
 
 const int = (v, min, max) => Math.max(min, Math.min(max, Math.round(Number(v) || 0)));
@@ -89,6 +91,7 @@ io.on('connection', sock => {
     const logo = { i: int(d.logo && d.logo.i, 0, 7), c: int(d.logo && d.logo.c, 0, 7) };
     let p = S.players[sec];
     if (!p) {
+      if (String(d.pin || '').trim() !== S.pin) { sock.emit('join:bad'); return; }
       if (Object.keys(S.players).length >= 200) return;
       p = S.players[sec] = { id: rid(), name, logo, picks: {}, sockets: 1 };
       sock.data.counted = true;
@@ -108,7 +111,7 @@ io.on('connection', sock => {
   });
 
   sock.on('host', (d = {}) => {
-    if (d.code === HOST_CODE) { sock.data.host = true; sock.emit('host:ok'); sock.emit('state', pub()); }
+    if (d.code === HOST_CODE) { sock.data.host = true; sock.emit('host:ok'); sock.emit('pin', S.pin); sock.emit('state', pub()); }
     else sock.emit('host:no');
   });
 
@@ -131,6 +134,7 @@ io.on('connection', sock => {
     const old = S.players;
     S = fresh();
     if (d.keepPlayers) for (const [k, p] of Object.entries(old)) { p.picks = {}; S.players[k] = p; }
+    sendPin();
   });
   H('h:kick', (d) => {
     for (const [k, p] of Object.entries(S.players)) if (p.id === d.id) delete S.players[k];
