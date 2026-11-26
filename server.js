@@ -1,0 +1,150 @@
+// Voltéa – serveur de jeu multijoueur
+// Lancement : npm install puis npm start
+// Variables d'environnement :
+//   PORT        port d'écoute (Render le fournit tout seul)
+//   HOST_CODE   code du panneau animateur (par défaut : voltea)
+//   PUBLIC_URL  adresse publique du jeu, pour le QR code (facultatif)
+
+const express = require('express');
+const http = require('http');
+const path = require('path');
+const os = require('os');
+const QRCode = require('qrcode');
+const { Server } = require('socket.io');
+
+const PORT = process.env.PORT || 3000;
+const HOST_CODE = process.env.HOST_CODE || 'voltea';
+const NCH = 7; // nombre de chapitres (doit correspondre à public/game.js)
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
+
+app.use(express.static(path.join(__dirname, 'public')));
+app.get('/animateur', (req, res) => res.sendFile(path.join(__dirname, 'public', 'host.html')));
+
+function lanIp() {
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const n of list || []) if (n.family === 'IPv4' && !n.internal) return n.address;
+  }
+  return null;
+}
+function publicUrl(req) {
+  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, '');
+  const host = req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`;
+  const proto = (req.headers['x-forwarded-proto'] || 'http').split(',')[0];
+  if (/^(localhost|127\.)/.test(host)) {
+    const ip = lanIp();
+    if (ip) return `http://${ip}:${PORT}`;
+  }
+  return `${proto}://${host}`;
+}
+app.get('/url', (req, res) => res.json({ url: publicUrl(req) }));
+app.get('/qr.svg', async (req, res) => {
+  try {
+    const svg = await QRCode.toString(publicUrl(req), { type: 'svg', margin: 1, color: { dark: '#10161c', light: '#ffffff' } });
+    res.type('image/svg+xml').send(svg);
+  } catch (e) { res.status(500).end(); }
+});
+
+// ---------- état de la partie ----------
+const rid = () => Math.random().toString(36).slice(2, 10);
+const fresh = () => ({ gid: rid(), phase: 'lobby', ch: -1, events: [], players: {} });
+let S = fresh();
+
+const int = (v, min, max) => Math.max(min, Math.min(max, Math.round(Number(v) || 0)));
+const clean = (s, n = 24) => String(s == null ? '' : s)
+  .replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩<>]/g, '')
+  .trim().slice(0, n);
+
+function pub() {
+  return {
+    gid: S.gid, phase: S.phase, ch: S.ch, events: S.events,
+    players: Object.values(S.players).map(p => ({ id: p.id, name: p.name, logo: p.logo, picks: p.picks, online: p.sockets > 0 }))
+  };
+}
+let bcTimer = null;
+function broadcast() {
+  clearTimeout(bcTimer);
+  bcTimer = setTimeout(() => io.emit('state', pub()), 60);
+}
+
+io.on('connection', sock => {
+  sock.on('hello', (d = {}) => {
+    const secret = d.secret;
+    if (typeof secret !== 'string' || secret.length < 10 || secret.length > 64) return;
+    sock.data.secret = secret;
+    const p = S.players[secret];
+    if (p && !sock.data.counted) { p.sockets++; sock.data.counted = true; }
+    sock.emit('you', { id: p ? p.id : null });
+    sock.emit('state', pub());
+    if (p) broadcast();
+  });
+
+  sock.on('join', (d = {}) => {
+    const sec = sock.data.secret;
+    if (!sec) return;
+    const name = clean(d.name);
+    if (!name) return;
+    const logo = { i: int(d.logo && d.logo.i, 0, 7), c: int(d.logo && d.logo.c, 0, 7) };
+    let p = S.players[sec];
+    if (!p) {
+      if (Object.keys(S.players).length >= 200) return;
+      p = S.players[sec] = { id: rid(), name, logo, picks: {}, sockets: 1 };
+      sock.data.counted = true;
+    } else {
+      p.name = name; p.logo = logo;
+      if (!sock.data.counted) { p.sockets++; sock.data.counted = true; }
+    }
+    sock.emit('you', { id: p.id });
+    broadcast();
+  });
+
+  sock.on('pick', (d = {}) => {
+    const p = S.players[sock.data.secret];
+    if (!p || S.phase !== 'q' || d.ch !== S.ch || !['A', 'B', 'C', 'D'].includes(d.k)) return;
+    p.picks[S.ch] = d.k;
+    broadcast();
+  });
+
+  sock.on('host', (d = {}) => {
+    if (d.code === HOST_CODE) { sock.data.host = true; sock.emit('host:ok'); sock.emit('state', pub()); }
+    else sock.emit('host:no');
+  });
+
+  const H = (ev, fn) => sock.on(ev, (d) => { if (sock.data.host) { fn(d || {}); broadcast(); } });
+  H('h:start', () => { S.phase = 'q'; S.ch = 0; });
+  H('h:reveal', () => { if (S.phase === 'q') S.phase = 'reveal'; });
+  H('h:next', () => {
+    if (S.phase === 'q') { S.phase = 'reveal'; return; }
+    if (S.ch >= NCH - 1) S.phase = 'end'; else { S.ch++; S.phase = 'q'; }
+  });
+  H('h:end', () => { S.phase = 'end'; if (S.ch < 0) S.ch = 0; });
+  H('h:event', (d) => {
+    const text = clean(d.text, 120);
+    if (!text) return;
+    const e = { id: rid(), ch: Math.max(0, S.ch), text, a: int(d.a, -100000, 100000), m: int(d.m, -50, 50), r: int(d.r, -50, 50) };
+    S.events.push(e);
+    io.emit('flash', e);
+  });
+  H('h:reset', (d) => {
+    const old = S.players;
+    S = fresh();
+    if (d.keepPlayers) for (const [k, p] of Object.entries(old)) { p.picks = {}; S.players[k] = p; }
+  });
+  H('h:kick', (d) => {
+    for (const [k, p] of Object.entries(S.players)) if (p.id === d.id) delete S.players[k];
+  });
+
+  sock.on('disconnect', () => {
+    const p = S.players[sock.data.secret];
+    if (p && sock.data.counted) { p.sockets = Math.max(0, p.sockets - 1); broadcast(); }
+  });
+});
+
+server.listen(PORT, () => {
+  const ip = lanIp();
+  console.log(`Voltéa est lancé sur le port ${PORT}`);
+  console.log(`  Élèves      : http://${ip || 'localhost'}:${PORT}`);
+  console.log(`  Animateur   : http://localhost:${PORT}/animateur  (code : ${HOST_CODE})`);
+});

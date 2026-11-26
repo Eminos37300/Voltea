@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voltéa – Animateur</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="auth" class="app" style="padding-top:12vh">
+  <form class="panel form" id="af">
+    <div class="chap">Voltéa</div>
+    <h1 class="title">Panneau animateur</h1>
+    <label for="code">Code animateur</label>
+    <input type="password" id="code" autocomplete="current-password" required>
+    <p class="mute small" id="aerr"></p>
+    <button class="primary" type="submit" style="width:100%">Entrer</button>
+  </form>
+</div>
+
+<div id="main" class="host" hidden>
+  <section class="panel screen proj" id="screen"></section>
+  <aside class="ctrl">
+    <div class="panel">
+      <div class="phase" id="phase"></div>
+      <button class="primary big-btn" id="go" type="button"></button>
+      <div class="row" style="margin-top:8px">
+        <button type="button" id="finish">Terminer maintenant</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button type="button" id="replay">Rejouer (mêmes joueurs)</button>
+        <button type="button" class="danger" id="wipe">Tout effacer</button>
+      </div>
+      <p class="mute small" id="confirm" style="margin:8px 0 0"></p>
+    </div>
+    <div class="panel">
+      <h3 class="tt">Flash info</h3>
+      <form id="ff">
+        <input type="text" id="ft" maxlength="120" placeholder="Ex. Le stagiaire a renversé du café sur le serveur" required>
+        <div class="grid3" style="margin-top:8px">
+          <div><label for="fa">Argent (€)</label><input type="number" id="fa" value="0" step="100"></div>
+          <div><label for="fm">Moral</label><input type="number" id="fm" value="0" min="-50" max="50"></div>
+          <div><label for="fr">Réputation</label><input type="number" id="fr" value="0" min="-50" max="50"></div>
+        </div>
+        <button class="primary" type="submit" style="width:100%;margin-top:8px">Envoyer à toute la classe</button>
+      </form>
+      <div class="presets" id="presets"></div>
+    </div>
+    <div class="panel">
+      <h3 class="tt">Entreprises <span class="mute" id="pc"></span></h3>
+      <div class="plist" id="plist"></div>
+    </div>
+  </aside>
+</div>
+<div class="flash" id="flash" role="status"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/game.js"></script>
+<script src="/host.js"></script>
+</body>
+</html>
