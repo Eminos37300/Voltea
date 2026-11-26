@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Voltéa – Animateur</title>
+<title>Voltéa</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
@@ -12,7 +12,7 @@
 <div id="auth" class="app" style="padding-top:12vh">
   <form class="panel form" id="af">
     <div class="chap">Voltéa</div>
-    <h1 class="title">Panneau animateur</h1>
+    <h1 class="title" id="atitle">Panneau animateur</h1>
     <label for="code">Code animateur</label>
     <input type="password" id="code" autocomplete="current-password" required>
     <p class="mute small" id="aerr"></p>
@@ -22,7 +22,8 @@
 
 <div id="main" class="host" hidden>
   <section class="panel screen proj" id="screen"></section>
-  <aside class="ctrl">
+  <aside class="ctrl" id="ctrl">
+    <div class="panel small" id="linkp"></div>
     <div class="panel">
       <div class="phase" id="phase"></div>
       <button class="primary big-btn" id="go" type="button"></button>
@@ -47,6 +48,14 @@
         <button class="primary" type="submit" style="width:100%;margin-top:8px">Envoyer à toute la classe</button>
       </form>
       <div class="presets" id="presets"></div>
+    </div>
+    <div class="panel" id="viewp" hidden>
+      <h3 class="tt">Affichage au tableau</h3>
+      <div class="tabs" id="vtabs" style="margin:0 0 10px">
+        <button type="button" data-tab="rank">Classement</button><button type="button" data-tab="flow">Parcours</button><button type="button" data-tab="deb">Débrief</button>
+      </div>
+      <label for="vwho" class="mute small">Parcours à mettre en avant</label>
+      <select id="vwho" style="width:100%;margin-top:4px"></select>
     </div>
     <div class="panel">
       <h3 class="tt">Entreprises <span class="mute" id="pc"></span></h3>

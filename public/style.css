@@ -167,3 +167,13 @@ select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 [hidden]{display:none!important}
 .pin{font:800 clamp(48px,6vw,84px) "Inter Tight",Inter,system-ui,sans-serif;letter-spacing:.06em;line-height:1;margin:4px 0 8px}
+
+.host.screenonly{grid-template-columns:minmax(0,1fr)}
+.host.remote{grid-template-columns:minmax(0,1fr);max-width:620px;padding:12px}
+.remote .ctrl{order:-1;position:static}
+.remote .screen{min-height:0;font-size:14px}
+.remote .screen::before{content:"Aperçu de l'écran du tableau";display:block;font:600 13px Inter,sans-serif;color:var(--mute);margin-bottom:10px}
+.remote .proj .title{font-size:28px}.remote .proj .pitch{font-size:17px}.remote .lobby h1{font-size:30px}
+.remote .bar2 .lb{font-size:16px}.remote .bar2 .pc{font-size:20px}.remote .pin{font-size:44px}
+.remote .podium{grid-template-columns:minmax(0,1fr)}
+.flash.big{width:min(92vw,900px);padding:22px 28px}.flash.big .k{font-size:16px}.flash.big .t{font-size:clamp(28px,3vw,42px)}.flash.big .fx{font-size:20px}

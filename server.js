@@ -21,7 +21,7 @@ const server = http.createServer(app);
 const io = new Server(server);
 
 app.use(express.static(path.join(__dirname, 'public')));
-app.get('/animateur', (req, res) => res.sendFile(path.join(__dirname, 'public', 'host.html')));
+app.get(['/animateur', '/ecran'], (req, res) => res.sendFile(path.join(__dirname, 'public', 'host.html')));
 
 function lanIp() {
   for (const list of Object.values(os.networkInterfaces())) {
@@ -51,7 +51,7 @@ app.get('/qr.svg', async (req, res) => {
 // ---------- état de la partie ----------
 const rid = () => Math.random().toString(36).slice(2, 10);
 const newPin = () => String(Math.floor(100000 + Math.random() * 900000));
-const fresh = () => ({ gid: rid(), pin: newPin(), phase: 'lobby', ch: -1, events: [], players: {} });
+const fresh = () => ({ gid: rid(), pin: newPin(), view: { tab: 'rank', focus: '' }, phase: 'lobby', ch: -1, events: [], players: {} });
 let S = fresh();
 
 const int = (v, min, max) => Math.max(min, Math.min(max, Math.round(Number(v) || 0)));
@@ -61,7 +61,7 @@ const clean = (s, n = 24) => String(s == null ? '' : s)
 
 function pub() {
   return {
-    gid: S.gid, phase: S.phase, ch: S.ch, events: S.events,
+    gid: S.gid, view: S.view, phase: S.phase, ch: S.ch, events: S.events,
     players: Object.values(S.players).map(p => ({ id: p.id, name: p.name, logo: p.logo, picks: p.picks, online: p.sockets > 0 }))
   };
 }
@@ -136,6 +136,9 @@ io.on('connection', sock => {
     if (d.keepPlayers) for (const [k, p] of Object.entries(old)) { p.picks = {}; S.players[k] = p; }
     sendPin();
   });
+  H('h:view', (d) => {
+    S.view = { tab: ['rank', 'flow', 'deb'].includes(d.tab) ? d.tab : 'rank', focus: clean(d.focus, 20) };
+  });
   H('h:kick', (d) => {
     for (const [k, p] of Object.entries(S.players)) if (p.id === d.id) delete S.players[k];
   });
@@ -150,5 +153,6 @@ server.listen(PORT, () => {
   const ip = lanIp();
   console.log(`Voltéa est lancé sur le port ${PORT}`);
   console.log(`  Élèves      : http://${ip || 'localhost'}:${PORT}`);
-  console.log(`  Animateur   : http://localhost:${PORT}/animateur  (code : ${HOST_CODE})`);
+  console.log(`  Animateur   : http://localhost:${PORT}/animateur  (téléphone)`);
+  console.log(`  Tableau     : http://localhost:${PORT}/ecran`);
 });

@@ -6,8 +6,11 @@ L'animateur gère le rythme depuis son panneau : il ouvre et clôt les votes, et
 
 ## Les deux adresses
 
-- **Élèves** : `https://ton-adresse/` (c'est l'adresse du QR code)
-- **Animateur** : `https://ton-adresse/animateur` (code par défaut : `voltea`)
+- **Élèves** : `https://ton-adresse/`, ou le QR code, ou le code à 6 chiffres affiché au tableau
+- **Tableau (projecteur)** : `https://ton-adresse/ecran`. Il affiche seulement ce que la classe doit voir.
+- **Animateur (ton téléphone)** : `https://ton-adresse/animateur`. Tous les boutons sont là : avancer la partie, flash infos, choix de ce qu'affiche le tableau à la fin.
+
+Les deux pages demandent le code animateur (`HOST_CODE`, par défaut `voltea`). Il reste mémorisé sur chaque appareil.
 
 ## Option 1 : mettre en ligne gratuitement sur Render (recommandé)
 
