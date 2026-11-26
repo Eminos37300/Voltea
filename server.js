@@ -18,7 +18,7 @@ const NCH = require('./public/game.js').CH.length; // nombre de chapitres
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, { maxHttpBufferSize: 4e6 });
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.get(['/animateur', '/ecran'], (req, res) => res.sendFile(path.join(__dirname, 'public', 'host.html')));
@@ -39,6 +39,14 @@ function publicUrl(req) {
   }
   return `${proto}://${host}`;
 }
+// ---------- images envoyées depuis la télécommande (gardées en mémoire) ----------
+const IMGS = new Map();
+app.get('/img/:id', (req, res) => {
+  const im = IMGS.get(req.params.id);
+  if (!im) return res.status(404).end();
+  res.set('Cache-Control', 'public, max-age=86400').type(im.type).send(im.buf);
+});
+const imgPath = id => (typeof id === 'string' && IMGS.has(id) ? '/img/' + id : '');
 app.get('/url', (req, res) => res.json({ url: publicUrl(req) }));
 const sendPin = () => { for (const s of io.sockets.sockets.values()) if (s.data.host) s.emit('pin', S.pin); };
 app.get('/qr.svg', async (req, res) => {
@@ -51,7 +59,7 @@ app.get('/qr.svg', async (req, res) => {
 // ---------- état de la partie ----------
 const rid = () => Math.random().toString(36).slice(2, 10);
 const newPin = () => String(Math.floor(100000 + Math.random() * 900000));
-const fresh = () => ({ gid: rid(), pin: newPin(), view: { tab: 'rank', focus: '' }, timer: 60, deadline: 0, phase: 'lobby', ch: -1, events: [], players: {} });
+const fresh = () => ({ gid: rid(), pin: newPin(), view: { tab: 'rank', focus: '' }, miracles: {}, timer: 60, deadline: 0, phase: 'lobby', ch: -1, events: [], players: {} });
 let S = fresh();
 
 const int = (v, min, max) => Math.max(min, Math.min(max, Math.round(Number(v) || 0)));
@@ -61,7 +69,7 @@ const clean = (s, n = 24) => String(s == null ? '' : s)
 
 function pub() {
   return {
-    gid: S.gid, view: S.view, timer: S.timer, deadline: S.deadline, now: Date.now(), phase: S.phase, ch: S.ch, events: S.events,
+    gid: S.gid, view: S.view, miracles: S.miracles, timer: S.timer, deadline: S.deadline, now: Date.now(), phase: S.phase, ch: S.ch, events: S.events,
     players: Object.values(S.players).map(p => ({ id: p.id, name: p.name, logo: p.logo, picks: p.picks, online: p.sockets > 0 }))
   };
 }
@@ -119,7 +127,7 @@ io.on('connection', sock => {
 
   sock.on('pick', (d = {}) => {
     const p = S.players[sock.data.secret];
-    if (!p || S.phase !== 'q' || d.ch !== S.ch || !['A', 'B', 'C', 'D'].includes(d.k)) return;
+    if (!p || S.phase !== 'q' || d.ch !== S.ch || !(['A', 'B', 'C', 'D'].includes(d.k) || (d.k === 'M' && S.miracles[S.ch]))) return;
     p.picks[S.ch] = d.k;
     broadcast();
   });
@@ -142,7 +150,11 @@ io.on('connection', sock => {
   H('h:event', (d) => {
     const text = clean(d.text, 120);
     if (!text) return;
-    const e = { id: rid(), ch: Math.max(0, S.ch), text, a: int(d.a, -100000, 100000), m: int(d.m, -50, 50), r: int(d.r, -50, 50) };
+    const ids = new Set(Object.values(S.players).map(p => p.id));
+    const targets = Array.isArray(d.targets) ? d.targets.filter(t => ids.has(t)) : null;
+    if (targets && !targets.length) return;
+    const e = { id: rid(), ch: Math.max(0, S.ch), text, a: int(d.a, -100000, 100000), m: int(d.m, -50, 50), r: int(d.r, -50, 50),
+      img: imgPath(d.img), targets };
     S.events.push(e);
     io.emit('flash', e);
   });
@@ -155,6 +167,28 @@ io.on('connection', sock => {
   });
   H('h:view', (d) => {
     S.view = { tab: ['rank', 'flow', 'deb'].includes(d.tab) ? d.tab : 'rank', focus: clean(d.focus, 20) };
+  });
+  H('h:miracle', (d) => {
+    if (S.phase !== 'q') return;
+    const text = clean(d.text, 60);
+    if (!text) return;
+    S.miracles[S.ch] = { text, desc: clean(d.desc, 140), a: int(d.a, -100000, 100000), m: int(d.m, -50, 50), r: int(d.r, -50, 50), p: int(d.p, 0, 3), img: imgPath(d.img) };
+  });
+  H('h:miracle:del', () => {
+    if (S.phase !== 'q' || !S.miracles[S.ch]) return;
+    delete S.miracles[S.ch];
+    for (const p of Object.values(S.players)) if (p.picks[S.ch] === 'M') delete p.picks[S.ch];
+  });
+  sock.on('h:img', (d, cb) => {
+    if (!sock.data.host || typeof cb !== 'function') return;
+    const m = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(String(d && d.data || ''));
+    if (!m) return cb({ ok: false });
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 3e6) return cb({ ok: false });
+    const id = rid();
+    IMGS.set(id, { type: m[1], buf });
+    while (IMGS.size > 80) IMGS.delete(IMGS.keys().next().value);
+    cb({ ok: true, id });
   });
   H('h:kick', (d) => {
     for (const [k, p] of Object.entries(S.players)) if (p.id === d.id) delete S.players[k];

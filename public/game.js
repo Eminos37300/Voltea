@@ -178,28 +178,47 @@
     }
   ];
 
-  function options(c, s) {
-    return c.opts.filter(o => !o.when || o.when(s)).map(o => Object.assign({}, o, {
+  // Choix miracle ajouté en direct par l'animateur (option "M")
+  const effTxt = m => [m.a ? sg(m.a) : '', m.m ? `moral ${m.m > 0 ? '+' : ''}${m.m}` : '', m.r ? `réputation ${m.r > 0 ? '+' : ''}${m.r}` : ''].filter(Boolean).join(', ');
+  function miracleOpt(m) {
+    if (!m) return null;
+    const short = m.text.length > 20 ? m.text.slice(0, 19) + '…' : m.text;
+    return { k: 'M', s: short, p: m.p || 0, b: m.text, miracle: true, img: m.img || '',
+      d: (m.desc ? m.desc + ' ' : '') + (effTxt(m) ? '(' + effTxt(m) + ')' : ''),
+      fx: s => { s.t += m.a || 0; s.m += m.m || 0; s.r += m.r || 0; },
+      n: m.desc || 'Un miracle a eu lieu.' };
+  }
+  function allOpts(i, W) {
+    const mo = miracleOpt(W && W.miracles && W.miracles[i]);
+    return mo ? CH[i].opts.concat([mo]) : CH[i].opts;
+  }
+  function options(c, s, mir) {
+    const list = c.opts.filter(o => !o.when || o.when(s)).map(o => Object.assign({}, o, {
       d: typeof o.d === 'function' ? o.d(s) : o.d,
       dis: o.ok ? !o.ok(s) : false
     }));
+    const mo = miracleOpt(mir);
+    if (mo) list.push(Object.assign(mo, { dis: false }));
+    return list;
   }
 
   // Rejoue la partie d'un joueur jusqu'au chapitre "upto".
   // withPick : applique aussi le choix du chapitre "upto" (après la clôture du vote).
-  function sim(picks, events, upto, withPick) {
-    picks = picks || {};
+  // W = état de la partie (events, miracles) ; pid = id du joueur (pour les flash infos ciblés)
+  function sim(picks, W, upto, withPick, pid) {
+    picks = picks || {}; W = W || {};
+    const events = W.events || [], mir = W.miracles || {};
     const s = { t: 40000, m: 60, r: 50, f: {}, redr: 0, redrAt: -1, pts: 0, log: [] };
     let rel = [], evNow = [];
     for (let i = 0; i <= upto && i < CH.length; i++) {
       const c = CH[i];
       const a = c.auto ? c.auto(s) : [];
       a.forEach(x => { s.t += x.a; if (x.r) s.r = clamp(s.r + x.r); });
-      const ev = (events || []).filter(e => e.ch === i);
+      const ev = events.filter(e => e.ch === i && (!e.targets || e.targets.indexOf(pid) >= 0));
       ev.forEach(e => { s.t += e.a || 0; s.m = clamp(s.m + (e.m || 0)); s.r = clamp(s.r + (e.r || 0)); });
       if (i === upto) { rel = a; evNow = ev; }
       if (i < upto || withPick) {
-        const opts = options(c, s);
+        const opts = options(c, s, mir[i]);
         const ok = opts.filter(o => !o.dis);
         let o = ok.find(x => x.k === picks[i]);
         const answered = !!o;
@@ -238,12 +257,12 @@
     const penal = s.redr ? 30 : 0;
     return { total: Math.max(0, choix + treso + humain - penal), choix, treso, humain, penal, net };
   }
-  function finalOf(picks, events) {
-    const r = sim(picks, events, CH.length - 1, true);
+  function finalOf(picks, W, pid) {
+    const r = sim(picks, W, CH.length - 1, true, pid);
     return { s: r.s, end: ending(r.s), sc: score(r.s) };
   }
-  function ranking(players, events) {
-    return players.map(p => Object.assign({ p }, finalOf(p.picks, events)))
+  function ranking(players, W) {
+    return players.map(p => Object.assign({ p }, finalOf(p.picks, W, p.id)))
       .sort((a, b) => b.sc.total - a.sc.total);
   }
 
@@ -272,7 +291,7 @@
   // o = { players:[{id,name,logo,picks}], events, focus: id du joueur à mettre en avant (ou null) }
   function flow(o) {
     const players = o.players || [];
-    const fin = players.map(p => ({ p, f: finalOf(p.picks, o.events) }));
+    const fin = players.map(p => ({ p, f: finalOf(p.picks, o.W, p.id) }));
     const N = CH.length;
     const mem = CH.map(() => ({})), ans = CH.map(() => 0), tr = CH.map(() => ({}));
     const endMem = {};
@@ -290,7 +309,7 @@
     const area = rows * (nodeH + gap) - gap;
     const W = left * 2 + (N + 1) * colW - (colW - nodeW), H = top + area + 28;
     const ny = (n, j) => top + (area - (n * (nodeH + gap) - gap)) / 2 + j * (nodeH + gap);
-    const cols = CH.map((c, i) => c.opts.map((op, j) => ({ k: op.k, label: op.s, x: left + i * colW, y: ny(c.opts.length, j), m: mem[i][op.k] || [], base: ans[i] })));
+    const cols = CH.map((c, i) => { const ops = allOpts(i, o.W); return ops.map((op, j) => ({ k: op.k, label: op.s, mir: op.miracle, x: left + i * colW, y: ny(ops.length, j), m: mem[i][op.k] || [], base: ans[i] })); });
     cols.push(ENDS.map((e, j) => ({ k: e.k, label: e.s, x: left + N * colW, y: ny(ENDS.length, j), m: endMem[e.k] || [], base: total, end: true })));
     const fp = o.focus ? fin.find(x => x.p.id === o.focus) : null;
     const mine = fp ? [...fp.f.s.log.map(l => l.k), fp.f.end.k] : null;
@@ -314,7 +333,7 @@
       const av = show.map((x, j) => `<svg x="${36 + j * 23}" y="52" width="20" height="20" viewBox="0 0 40 40" class="${x.answered ? '' : 'dflt'}${fp && x.p.id === fp.p.id ? ' you' : ''}">${logoInner(x.p.logo)}</svg>`).join('')
         + (nd.m.length > 7 ? `<text class="fm" x="${36 + 7 * 23 + 2}" y="67">+${nd.m.length - 7}</text>` : '');
       const names = nd.m.map(x => x.p.name).join(', ');
-      nodes += `<g class="fn${isMe ? ' me' : ''}${empty ? ' empty' : ''}${mine && !isMe ? ' dim' : ''}" transform="translate(${nd.x} ${nd.y})">
+      nodes += `<g class="fn${nd.mir ? ' mir' : ''}${isMe ? ' me' : ''}${empty ? ' empty' : ''}${mine && !isMe ? ' dim' : ''}" transform="translate(${nd.x} ${nd.y})">
         <title>${esc(nd.label)} : ${esc(names || 'personne')}</title>
         <rect class="bx" width="${nodeW}" height="${nodeH}" rx="3"/>
         <rect class="dm" x="12" y="15" width="13" height="13" transform="rotate(45 18.5 21.5)"/>
@@ -328,7 +347,7 @@
     return `<svg class="flow" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Flowchart des choix">${heads}${edges}${meEdges}${nodes}</svg>`;
   }
 
-  const api = { CH, PERS, ENDS, LOGOS, COLORS, options, sim, ending, score, finalOf, ranking, logo, logoInner, flow, fmt, sg, esc, clamp };
+  const api = { CH, PERS, ENDS, LOGOS, COLORS, options, allOpts, miracleOpt, effTxt, sim, ending, score, finalOf, ranking, logo, logoInner, flow, fmt, sg, esc, clamp };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.V = api;
 })(typeof window !== 'undefined' ? window : null);

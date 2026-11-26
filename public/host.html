@@ -34,6 +34,26 @@
     <p class="mute small" id="confirm" style="margin:8px 0 0"></p>
   </section>
 
+  <section class="card mirp" id="mirp">
+    <h3 class="tt">Choix miracle <span class="mute small" style="font-weight:500">· chapitre en cours</span></h3>
+    <div id="mircur"></div>
+    <form id="mf">
+      <input type="text" id="mt" maxlength="60" placeholder="Ex. Un oncle d'Amérique rachète tout le stock" required>
+      <input type="text" id="md" maxlength="140" placeholder="Ce qui se passe ensuite (facultatif)" style="margin-top:8px">
+      <div class="grid3" style="margin-top:8px">
+        <div><label for="ma">Argent (€)</label><input type="number" id="ma" value="5000" step="500"></div>
+        <div><label for="mm">Moral</label><input type="number" id="mm" value="0" min="-50" max="50"></div>
+        <div><label for="mr">Réputation</label><input type="number" id="mr" value="0" min="-50" max="50"></div>
+      </div>
+      <label class="mute small" style="display:block;margin:10px 0 4px">Étoiles « bon choix » rapportées</label>
+      <div class="seg" id="mp"><button type="button" data-p="0">0</button><button type="button" data-p="1">1</button><button type="button" data-p="2">2</button><button type="button" data-p="3">3</button></div>
+      <label class="photo"><input type="file" accept="image/*" id="mi"><span id="mil">Ajouter une photo</span></label>
+      <img id="mprev" class="prev-img" alt="" hidden>
+      <button class="gold" type="submit" style="width:100%;margin-top:10px">Ajouter le choix miracle</button>
+    </form>
+    <p class="mute small" id="mirhint" style="margin:8px 0 0"></p>
+  </section>
+
   <section class="card">
     <h3 class="tt">Minuteur de vote</h3>
     <div class="seg" id="timer"></div>
@@ -58,7 +78,11 @@
         <div><label for="fm">Moral</label><input type="number" id="fm" value="0" min="-50" max="50"></div>
         <div><label for="fr">Réputation</label><input type="number" id="fr" value="0" min="-50" max="50"></div>
       </div>
-      <button class="primary" type="submit" style="width:100%;margin-top:8px">Envoyer à toute la classe</button>
+      <label class="photo"><input type="file" accept="image/*" id="fi"><span id="fil">Ajouter une photo</span></label>
+      <img id="fprev" class="prev-img" alt="" hidden>
+      <label class="mute small" style="display:block;margin:12px 0 6px">Qui subit l'effet ?</label>
+      <div class="tchips" id="tchips"></div>
+      <button class="primary" type="submit" id="fsend" style="width:100%;margin-top:10px">Envoyer à toute la classe</button>
     </form>
     <div class="presets" id="presets"></div>
   </section>

@@ -1,6 +1,6 @@
 // Voltéa – écran élève
 {
-  const { CH, PERS, LOGOS, COLORS, options, sim, finalOf, ranking, logo, flow, fmt, sg, esc } = window.V;
+  const { CH, PERS, LOGOS, COLORS, options, allOpts, sim, finalOf, ranking, logo, flow, fmt, sg, esc } = window.V;
   const $ = id => document.getElementById(id);
   const app = $('app');
   const N = CH.length;
@@ -29,10 +29,14 @@
   function showFlash(e) {
     const f = $('flash');
     const fx = [e.a ? sg(e.a) : '', e.m ? `Moral ${e.m > 0 ? '+' : ''}${e.m}` : '', e.r ? `Réputation ${e.r > 0 ? '+' : ''}${e.r}` : ''].filter(Boolean).join(' · ');
-    f.innerHTML = '<div class="k">Flash info</div><div class="t"></div><div class="fx"></div>';
+    const mine = !e.targets || e.targets.indexOf(ME) >= 0;
+    const names = e.targets && ST ? ST.players.filter(p => e.targets.indexOf(p.id) >= 0).map(p => p.name) : [];
+    f.innerHTML = `<div class="k">Flash info${e.targets ? (mine ? ' · ton entreprise est touchée' : ' · tu n\'es pas concerné') : ''}</div>${e.img && /^\/img\/[a-z0-9]+$/.test(e.img) ? `<img class="fimg" src="${e.img}" alt="">` : ''}<div class="t"></div><div class="fx"></div><div class="fto"></div>`;
     f.querySelector('.t').textContent = e.text;
     f.querySelector('.fx').textContent = fx || 'Aucun effet… pour cette fois.';
-    f.classList.add('on'); clearTimeout(showFlash.h); showFlash.h = setTimeout(() => f.classList.remove('on'), 6000);
+    f.querySelector('.fto').textContent = names.length ? 'Concerne : ' + names.join(', ') : '';
+    f.classList.toggle('miss', !mine);
+    f.classList.add('on'); clearTimeout(showFlash.h); showFlash.h = setTimeout(() => f.classList.remove('on'), e.img ? 9000 : 6000);
     try { if (navigator.vibrate) navigator.vibrate(120); } catch (er) { /* rien */ }
   }
 
@@ -52,7 +56,7 @@
     const me = meOf();
     if (!me || editing) return joinView(me);
     const picks = Object.assign({}, me.picks, localPick);
-    const key = [ST.gid, ST.phase, ST.ch, ST.deadline ? 1 : 0, JSON.stringify(picks), ST.events.length, me.name, me.logo.i, me.logo.c,
+    const key = [ST.gid, ST.phase, ST.ch, ST.deadline ? 1 : 0, JSON.stringify(ST.miracles[ST.ch] || ''), JSON.stringify(picks), ST.events.length, me.name, me.logo.i, me.logo.c,
       ST.phase === 'end' || ST.phase === 'reveal' ? ST.players.length + JSON.stringify(ST.players.map(p => p.picks)) : ''].join('|');
     if (key === viewKey) return;
     viewKey = key;
@@ -152,15 +156,15 @@
   function qView(me, picks) {
     app.dataset.v = 'q';
     const c = CH[ST.ch];
-    const { s, rel, ev } = sim(picks, ST.events, ST.ch, false);
-    const opts = options(c, s);
+    const { s, rel, ev } = sim(picks, ST, ST.ch, false, me.id);
+    const opts = options(c, s, ST.miracles[ST.ch]);
     const cur = picks[ST.ch];
     const clock = ST.deadline ? `<div class="clock" id="clock"><div class="bar"><i style="width:100%"></i></div><b>${ST.timer} s</b></div>` : '';
     app.innerHTML = `${topbar(me, s)}${hero(ST.ch, '', clock)}
       ${s.redr ? '<div class="banner">Ton entreprise est en redressement judiciaire. Tu continues, mais avec une pénalité au score.</div>' : ''}
       ${stats(s)}${releve(rel, ev)}${scene(c.lines(s))}
-      <div class="choices ${cur ? 'picked' : ''}">${opts.map(o => `<button class="opt ${cur === o.k ? 'sel' : ''}" data-k="${o.k}" type="button" ${o.dis ? 'disabled' : ''}>
-        <span class="dia"><span>${o.k}</span></span><span><b>${esc(o.b)}</b><small>${esc(o.dis ? 'Pas assez de trésorerie.' : o.d)}</small></span></button>`).join('')}</div>
+      <div class="choices ${cur ? 'picked' : ''}">${opts.map(o => `<button class="opt ${o.miracle ? 'mir' : ''} ${cur === o.k ? 'sel' : ''}" data-k="${o.k}" type="button" ${o.dis ? 'disabled' : ''}>
+        <span class="dia"><span>${o.miracle ? '★' : o.k}</span></span><span>${o.miracle ? `<span class="mk">Choix miracle</span>${o.img ? `<img class="mimg" src="${esc(o.img)}" alt="">` : ''}` : ''}<b>${esc(o.b)}</b><small>${esc(o.dis ? 'Pas assez de trésorerie.' : o.d)}</small></span></button>`).join('')}</div>
       <p class="hint ${cur ? 'ok' : ''}">${cur ? 'Choix enregistré. Tu peux changer d\'avis jusqu\'à la fin du vote.' : 'Choisis avant la fin du vote.'}</p>`;
     app.querySelectorAll('.opt').forEach(b => b.onclick = () => {
       localPick[ST.ch] = b.dataset.k;
@@ -172,7 +176,7 @@
   function revealView(me) {
     app.dataset.v = 'reveal';
     const c = CH[ST.ch];
-    const { s } = sim(me.picks, ST.events, ST.ch, true);
+    const { s } = sim(me.picks, ST, ST.ch, true, me.id);
     const l = s.log[ST.ch];
     const counts = {}; let tot = 0;
     ST.players.forEach(p => { const k = p.picks[ST.ch]; if (k) { counts[k] = (counts[k] || 0) + 1; tot++; } });
@@ -183,17 +187,17 @@
         <div class="what">${esc(l.b)}</div><div class="cons">${esc(l.n)}</div>
         ${same !== null ? `<p class="same">${same} % de la classe a fait le même choix que toi.</p>` : ''}</div>
       <div style="margin-top:12px">${stats(s)}</div>
-      <div class="card"><b class="tt">Ce qu'a choisi la classe</b><div class="dist">${c.opts.map(o => {
+      <div class="card"><b class="tt">Ce qu'a choisi la classe</b><div class="dist">${allOpts(ST.ch, ST).map(o => {
         const n = counts[o.k] || 0, pc = tot ? Math.round(n / tot * 100) : 0;
-        return `<div class="r"><div class="bb ${l.k === o.k && l.answered ? 'me' : ''}"><i style="width:${pc}%"></i><span>${o.k} · ${esc(o.s)}</span></div><div class="pc">${pc} %</div></div>`;
+        return `<div class="r"><div class="bb ${l.k === o.k && l.answered ? 'me' : ''}"><i style="width:${pc}%"></i><span>${o.miracle ? '★' : o.k} · ${esc(o.s)}</span></div><div class="pc">${pc} %</div></div>`;
       }).join('')}</div></div>
       <div class="wait"><div class="pulse"></div><p class="mute" style="margin:0">En attente du chapitre suivant…</p></div>`;
   }
 
   function endView(me) {
     app.dataset.v = 'end';
-    const f = finalOf(me.picks, ST.events);
-    const rk = ranking(ST.players, ST.events);
+    const f = finalOf(me.picks, ST, me.id);
+    const rk = ranking(ST.players, ST);
     const pos = rk.findIndex(r => r.p.id === me.id) + 1;
     app.innerHTML = `${topbar(me, f.s)}
       <div class="hero end-hero"><span class="num">${pos}</span><div class="kicker">Fin de l'année · ${pos}${pos === 1 ? 'er' : 'e'} sur ${rk.length}</div>
@@ -208,6 +212,6 @@
         </tbody></table></div>
       <h3 class="tt sect">Ton parcours</h3>
       <p class="mute small" style="margin:0 2px">Ton chemin en bleu. Dans chaque case : le % de la classe et les logos des entreprises qui ont fait ce choix. Fais glisser pour tout voir.</p>
-      <div class="flowwrap">${flow({ players: ST.players, events: ST.events, focus: me.id })}</div>`;
+      <div class="flowwrap">${flow({ players: ST.players, W: ST, focus: me.id })}</div>`;
   }
 }

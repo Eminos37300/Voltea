@@ -52,7 +52,9 @@ Choisis un **minuteur de vote** (30 s à 2 min, ou Manuel). À la fin du temps, 
 4. **Chapitre suivant**, et ainsi de suite jusqu'au chapitre 12, puis **Voir les résultats**.
 5. Aux résultats, trois onglets : podium et classement, parcours de la classe (flowchart, avec le chemin d'un élève au choix), et questions de débrief.
 
-Tu peux envoyer un **flash info** à tout moment : un texte libre avec un effet sur l'argent, le moral ou la réputation, ou l'un des événements tout prêts. Il s'affiche sur tous les téléphones et compte dans les scores.
+Pendant un vote, tu peux ajouter un **choix miracle** depuis ta télécommande : une option surprise en doré, avec un titre, des effets, des étoiles « bon choix » et une photo de ton téléphone.
+
+Tu peux envoyer un **flash info** à tout moment, avec une photo si tu veux, et choisir les entreprises qui subissent l'effet (ou toute la classe). C'est un texte libre avec un effet sur l'argent, le moral ou la réputation, ou l'un des événements tout prêts. Il s'affiche sur tous les téléphones et compte dans les scores.
 
 Un élève qui ne répond pas à temps reçoit le choix par défaut, sans points de « bon choix ».
 Un élève qui recharge sa page retrouve sa partie, sur le même téléphone et le même navigateur.
@@ -69,3 +71,5 @@ Un élève qui recharge sa page retrouve sa partie, sur le même téléphone et 
 Tout le scénario se trouve dans `public/game.js`, dans le tableau `CH` : textes, montants, étoiles (`p`) et conséquences (`fx`).
 Les flash infos tout prêts se trouvent en haut de `public/host.js`, dans `PRESETS`.
 Le nombre de chapitres est lu automatiquement dans `game.js`.
+
+Les photos sont gardées en mémoire sur le serveur : elles disparaissent s'il redémarre.

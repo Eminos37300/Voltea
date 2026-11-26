@@ -1,11 +1,12 @@
 // Voltéa – /ecran (tableau, projecteur) et /animateur (télécommande sur téléphone)
 {
-  const { CH, ranking, logo, flow, fmt, sg, esc } = window.V;
+  const { CH, allOpts, ranking, logo, flow, fmt, sg, esc, effTxt } = window.V;
   const $ = id => document.getElementById(id);
   const N = CH.length;
   const SCREEN = location.pathname.indexOf('/ecran') === 0;
   const sock = io();
   let ST = null, QRURL = '', PIN = '', armed = '', lastScreen = '', off = 0;
+  let fImg = '', mImg = '', mPts = 2, targets = null;
 
   document.title = SCREEN ? 'Voltéa – Tableau' : 'Voltéa – Animateur';
   $('atitle').textContent = SCREEN ? 'Écran du tableau' : 'Panneau animateur';
@@ -40,9 +41,11 @@
     const f = $('flash');
     f.classList.toggle('big', SCREEN);
     const fx = [e.a ? sg(e.a) : '', e.m ? `Moral ${e.m > 0 ? '+' : ''}${e.m}` : '', e.r ? `Réputation ${e.r > 0 ? '+' : ''}${e.r}` : ''].filter(Boolean).join(' · ');
-    f.innerHTML = '<div class="k">Flash info</div><div class="t"></div><div class="fx"></div>';
+    const names = e.targets && ST ? ST.players.filter(p => e.targets.indexOf(p.id) >= 0).map(p => p.name) : [];
+    f.innerHTML = `<div class="k">Flash info</div>${e.img && /^\/img\/[a-z0-9]+$/.test(e.img) ? `<img class="fimg" src="${e.img}" alt="">` : ''}<div class="t"></div><div class="fx"></div><div class="fto"></div>`;
     f.querySelector('.t').textContent = e.text; f.querySelector('.fx').textContent = fx || 'Sans effet';
-    f.classList.add('on'); clearTimeout(f.h); f.h = setTimeout(() => f.classList.remove('on'), SCREEN ? 7000 : 3500);
+    f.querySelector('.fto').textContent = names.length ? 'Concerne : ' + names.join(', ') : (e.targets ? '' : 'Toute la classe');
+    f.classList.add('on'); clearTimeout(f.h); f.h = setTimeout(() => f.classList.remove('on'), SCREEN ? (e.img ? 11000 : 7000) : 3500);
   });
   fetch('/url').then(r => r.json()).then(d => { QRURL = d.url; lastScreen = ''; render(); }).catch(() => {});
 
@@ -68,11 +71,58 @@
     confirmTwice('wipe', 'Tout effacer', () => sock.emit('h:reset', { keepPlayers: false }));
     $('timer').innerHTML = TIMERS.map(([s, l]) => `<button type="button" data-s="${s}">${l}</button>`).join('');
     $('timer').addEventListener('click', e => { const b = e.target.closest('button'); if (b) sock.emit('h:timer', { s: +b.dataset.s }); });
+    // --- photos : réduites sur le téléphone puis envoyées au serveur ---
+    const shrink = file => new Promise((ok, ko) => {
+      const url = URL.createObjectURL(file), im = new Image();
+      im.onload = () => {
+        const k = Math.min(1, 900 / Math.max(im.width, im.height));
+        const cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+        ok(cv.toDataURL('image/jpeg', 0.8));
+      };
+      im.onerror = () => { URL.revokeObjectURL(url); ko(); };
+      im.src = url;
+    });
+    const photo = (inp, lab, prev, set) => $(inp).addEventListener('change', async () => {
+      const f = $(inp).files[0]; set(''); $(prev).hidden = true;
+      if (!f) { $(lab).textContent = 'Ajouter une photo'; return; }
+      $(lab).textContent = 'Envoi de la photo…';
+      try {
+        const data = await shrink(f);
+        sock.emit('h:img', { data }, r => {
+          if (r && r.ok) { set(r.id); $(prev).src = data; $(prev).hidden = false; $(lab).textContent = 'Changer la photo'; }
+          else $(lab).textContent = 'Photo refusée, essaie une autre';
+        });
+      } catch (er) { $(lab).textContent = 'Impossible de lire cette photo'; }
+    });
+    photo('fi', 'fil', 'fprev', v => { fImg = v; });
+    photo('mi', 'mil', 'mprev', v => { mImg = v; });
+    const clearPhoto = (inp, lab, prev) => { $(inp).value = ''; $(prev).hidden = true; $(lab).textContent = 'Ajouter une photo'; };
+    $('tchips').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b || !ST) return;
+      if (b.dataset.all) targets = null;
+      else {
+        if (!targets) targets = new Set();
+        targets.has(b.dataset.id) ? targets.delete(b.dataset.id) : targets.add(b.dataset.id);
+        if (!targets.size) targets = null;
+      }
+      renderTargets();
+    });
     $('ff').addEventListener('submit', e => {
       e.preventDefault();
-      sock.emit('h:event', { text: $('ft').value, a: +$('fa').value || 0, m: +$('fm').value || 0, r: +$('fr').value || 0 });
+      sock.emit('h:event', { text: $('ft').value, a: +$('fa').value || 0, m: +$('fm').value || 0, r: +$('fr').value || 0, img: fImg, targets: targets ? Array.from(targets) : null });
       $('ft').value = ''; $('fa').value = 0; $('fm').value = 0; $('fr').value = 0;
+      fImg = ''; clearPhoto('fi', 'fil', 'fprev'); targets = null; renderTargets();
     });
+    $('mp').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { mPts = +b.dataset.p; drawPts(); } });
+    const drawPts = () => $('mp').querySelectorAll('button').forEach(b => b.classList.toggle('sel', +b.dataset.p === mPts));
+    drawPts();
+    $('mf').addEventListener('submit', e => {
+      e.preventDefault();
+      sock.emit('h:miracle', { text: $('mt').value, desc: $('md').value, a: +$('ma').value || 0, m: +$('mm').value || 0, r: +$('mr').value || 0, p: mPts, img: mImg });
+      $('mt').value = ''; $('md').value = ''; mImg = ''; clearPhoto('mi', 'mil', 'mprev');
+    });
+    $('mircur').addEventListener('click', e => { if (e.target.closest('[data-del]')) sock.emit('h:miracle:del'); });
     $('presets').innerHTML = PRESETS.map((p, i) => {
       const fx = [p.a ? sg(p.a) : '', p.m ? `moral ${p.m > 0 ? '+' : ''}${p.m}` : '', p.r ? `réputation ${p.r > 0 ? '+' : ''}${p.r}` : ''].filter(Boolean).join(', ');
       return `<button type="button" data-i="${i}">${esc(p.text)} <span class="mute">(${fx})</span></button>`;
@@ -94,6 +144,16 @@
     return { counts, tot };
   };
 
+  function renderTargets() {
+    if (SCREEN || !ST) return;
+    const all = !targets;
+    if (targets) for (const id of Array.from(targets)) if (!ST.players.some(p => p.id === id)) targets.delete(id);
+    const html = `<button type="button" data-all="1" class="${all ? 'sel' : ''}">Toute la classe</button>` +
+      ST.players.map(p => `<button type="button" data-id="${esc(p.id)}" class="${targets && targets.has(p.id) ? 'sel' : ''}">${logo(p.logo, 20)}${esc(p.name)}</button>`).join('');
+    if ($('tchips').dataset.h !== html) { $('tchips').innerHTML = html; $('tchips').dataset.h = html; }
+    $('fsend').textContent = all ? 'Envoyer à toute la classe' : `Envoyer à ${targets.size} entreprise${targets.size > 1 ? 's' : ''}`;
+  }
+
   function renderRemote() {
     const n = ST.players.length, online = ST.players.filter(p => p.online).length;
     const labels = { lobby: "Salle d'attente", q: `Chapitre ${ST.ch + 1} / ${N} · vote ouvert`, reveal: `Chapitre ${ST.ch + 1} / ${N} · vote clos`, end: 'Partie terminée' };
@@ -106,13 +166,18 @@
     $('finish').hidden = ST.phase === 'end' || ST.phase === 'lobby';
     if (ST.phase === 'q' || ST.phase === 'reveal') {
       const c = CH[ST.ch], { counts, tot } = votes();
-      $('mini').innerHTML = `<div class="tt" style="font-size:20px;margin-top:8px">${esc(c.titre)}</div><div class="mini-votes">${c.opts.map(o => {
+      $('mini').innerHTML = `<div class="tt" style="font-size:20px;margin-top:8px">${esc(c.titre)}</div><div class="mini-votes">${allOpts(ST.ch, ST).map(o => {
         const k = counts[o.k] || 0;
-        return `<div class="r"><span class="k">${o.k}</span><div><div class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.s)}</div><div class="t"><i style="width:${tot ? k / tot * 100 : 0}%"></i></div></div><b>${k}</b></div>`;
+        return `<div class="r"><span class="k">${o.miracle ? '★' : o.k}</span><div><div class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.s)}</div><div class="t"><i style="width:${tot ? k / tot * 100 : 0}%"></i></div></div><b>${k}</b></div>`;
       }).join('')}</div><p class="small mute" style="margin:8px 0 0">${tot} / ${n} ont répondu${ST.phase === 'q' && ST.deadline ? ` · <span id="rleft"></span>` : ''}</p>`;
     } else if (ST.phase === 'lobby') {
       $('mini').innerHTML = `<p class="small mute" style="margin:8px 0 0">Code de la partie : <b style="color:var(--ink);font-size:18px">${esc(PIN)}</b></p>`;
     } else $('mini').innerHTML = '';
+    const mir = ST.phase === 'q' ? ST.miracles[ST.ch] : null;
+    $('mf').hidden = ST.phase !== 'q' || !!mir;
+    $('mircur').innerHTML = mir ? `<div class="mircard">${mir.img ? `<img src="${esc(mir.img)}" alt="">` : ''}<div><b>${esc(mir.text)}</b><div class="small mute">${esc(mir.desc || '')} ${esc(effTxt(mir))} · ${mir.p} étoile${mir.p > 1 ? 's' : ''}</div></div><button type="button" data-del="1" class="danger">Retirer</button></div>` : '';
+    $('mirhint').textContent = ST.phase === 'q' ? (mir ? 'Le choix miracle apparaît sur tous les téléphones et au tableau.' : 'Ajoute une option surprise au vote en cours.') : 'Disponible quand un vote est ouvert.';
+    renderTargets();
     $('timer').querySelectorAll('button').forEach(b => b.classList.toggle('sel', +b.dataset.s === ST.timer));
     $('pc').textContent = `(${n})`;
     $('plist').innerHTML = ST.players.map(p => `<div class="pl"><span class="dot ${p.online ? 'on' : ''}"></span>${logo(p.logo, 22)}<span class="n">${esc(p.name)}</span>
@@ -132,7 +197,7 @@
   function render() {
     if (!ST) return;
     if (!SCREEN) { renderRemote(); return; }
-    const key = [ST.gid, ST.phase, ST.ch, ST.deadline ? 1 : 0, ST.players.length, JSON.stringify(ST.players.map(p => [p.name, p.logo, p.picks])), ST.events.length, JSON.stringify(ST.view), QRURL, PIN].join('|');
+    const key = [ST.gid, ST.phase, ST.ch, ST.deadline ? 1 : 0, JSON.stringify(ST.miracles), ST.players.length, JSON.stringify(ST.players.map(p => [p.name, p.logo, p.picks])), ST.events.length, JSON.stringify(ST.view), QRURL, PIN].join('|');
     if (key === lastScreen) return;
     lastScreen = key;
     const sc = $('screen');
@@ -164,11 +229,11 @@
         <div class="kicker" style="margin-top:12px">Chapitre ${ST.ch + 1} / ${N} · ${esc(c.mois)}${rev ? ' · vote clos' : ''}</div>
         <h1>${esc(c.titre)}</h1><p class="pitch">${esc(c.pitch)}</p></div>${ring}</div>
       ${sprog(ST.ch)}
-      <div class="vopts">${c.opts.map(o => {
+      <div class="vopts">${allOpts(ST.ch, ST).map(o => {
         const k = counts[o.k] || 0, pc = tot ? Math.round(k / tot * 100) : 0;
         const cond = o.when ? '<span class="mute" style="font-size:14px;font-weight:500"> · selon la situation</span>' : '';
-        return `<div class="card vopt ${rev && k && k === max ? 'top' : ''}"><span class="dia"><span>${o.k}</span></span>
-          <div><div class="lb">${esc(o.b)}${cond}</div><div class="tr"><i style="width:${rev ? pc : n ? Math.round(k / n * 100) : 0}%"></i></div>
+        return `<div class="card vopt ${o.miracle ? 'mir' : ''} ${rev && k && k === max ? 'top' : ''}"><span class="dia"><span>${o.miracle ? '★' : o.k}</span></span>
+          <div>${o.miracle ? `<div class="mk">Choix miracle</div>${o.img ? `<img class="mimg" src="${esc(o.img)}" alt="">` : ''}` : ''}<div class="lb">${esc(o.b)}${cond}</div>${o.miracle && o.d ? `<div class="mute" style="font-size:16px;margin-top:4px">${esc(o.d)}</div>` : ''}<div class="tr"><i style="width:${rev ? pc : n ? Math.round(k / n * 100) : 0}%"></i></div>
           ${rev ? `<div class="nt">${esc(o.n)}</div><div class="who">${(by[o.k] || []).map(p => chip(p, 22)).join('')}</div>` : ''}</div>
           <div class="pc">${rev ? pc + ' %' : k}</div></div>`;
       }).join('')}</div>
@@ -176,7 +241,7 @@
   }
 
   function results() {
-    const rk = ranking(ST.players, ST.events);
+    const rk = ranking(ST.players, ST);
     const tab = ST.view.tab, focus = ST.view.focus;
     const title = { rank: 'Classement final', flow: 'Le parcours de la classe', deb: 'Débrief' }[tab];
     let h = `${brand()}<div><div class="kicker">Fin de l'année</div><h1 class="tt" style="font-size:clamp(40px,5vw,72px);font-weight:800;margin:8px 0 0">${title}</h1></div>`;
@@ -190,7 +255,7 @@
     } else if (tab === 'flow') {
       const me = ST.players.find(p => p.id === focus);
       h += `${me ? `<div class="focus-chip">${logo(me.logo, 30)}Chemin de ${esc(me.name)}</div>` : '<p class="mute" style="margin:0;font-size:18px">Chaque case : le pourcentage de la classe et les logos des entreprises qui ont fait ce choix. Lignes épaisses : chemins les plus suivis.</p>'}
-        <div class="flowwrap" id="fw">${flow({ players: ST.players, events: ST.events, focus: me ? me.id : null })}</div>`;
+        <div class="flowwrap" id="fw">${flow({ players: ST.players, W: ST, focus: me ? me.id : null })}</div>`;
     } else {
       h += `<ol class="debrief">
         <li>Quelles dépenses étaient fixes, lesquelles étaient variables ?</li>
